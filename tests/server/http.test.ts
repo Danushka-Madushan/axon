@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { OAuthTokenStore } from '../../src/auth/token-store.js';
+import { LocalApprovalBroker, type ApprovalRequest } from '../../src/core/approval.js';
 import { createWorkspace } from '../../src/core/workspace.js';
 import { createHttpApp } from '../../src/server/http.js';
 
@@ -38,6 +39,75 @@ async function readRpcPayload(response: Response): Promise<Record<string, unknow
 }
 
 describe('LocalBridge HTTP boundary', () => {
+  it('serves owner approvals on loopback only and requires same-origin CSRF validation', async () => {
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-http-approval-'));
+    const workspaceRoot = join(temporaryRoot, 'workspace');
+    const approvalRequest: ApprovalRequest = {
+      action: 'oauth_authorize',
+      summary: 'Allow a test AI client to access this workspace.',
+      paths: ['(workspace access)'],
+      undoable: true,
+      warning: 'Remote access will be granted after approval.',
+    };
+    const broker = new LocalApprovalBroker('http://127.0.0.1:3000/__local/approvals', 60_000, false);
+    try {
+      await mkdir(workspaceRoot);
+      const workspace = await createWorkspace(workspaceRoot);
+      const http = createHttpApp({
+        config: config(workspaceRoot),
+        workspace,
+        tokenStore: new OAuthTokenStore(join(temporaryRoot, 'tokens')),
+        stateDirectory: join(temporaryRoot, 'state'),
+        approvalProvider: broker,
+      });
+      const pendingApproval = broker.confirm(approvalRequest);
+
+      const localPage = await http.app.request('/__local/approvals', {
+        headers: { host: '127.0.0.1:3000' },
+      });
+      assert.equal(localPage.status, 200);
+      assert.match(await localPage.text(), /Allow a test AI client/);
+
+      const publicPage = await http.app.request('/__local/approvals', {
+        headers: { host: 'bridge.example', 'cf-connecting-ip': '203.0.113.8' },
+      });
+      assert.ok(publicPage.status === 403 || publicPage.status === 404);
+
+      const pending = broker.listPending()[0];
+      assert.ok(pending);
+      const formHeaders = {
+        host: '127.0.0.1:3000',
+        origin: 'http://127.0.0.1:3000',
+        'content-type': 'application/x-www-form-urlencoded',
+      };
+      const invalidCsrf = await http.app.request(`/__local/approvals/${pending.id}`, {
+        method: 'POST',
+        headers: formHeaders,
+        body: new URLSearchParams({ decision: 'approve', csrf: 'invalid' }).toString(),
+      });
+      assert.equal(invalidCsrf.status, 409);
+
+      const crossOrigin = await http.app.request(`/__local/approvals/${pending.id}`, {
+        method: 'POST',
+        headers: { ...formHeaders, origin: 'https://attacker.example' },
+        body: new URLSearchParams({ decision: 'approve', csrf: broker.getCsrfToken() }).toString(),
+      });
+      assert.ok(crossOrigin.status === 403 || crossOrigin.status === 404);
+
+      const approved = await http.app.request(`/__local/approvals/${pending.id}`, {
+        method: 'POST',
+        headers: formHeaders,
+        body: new URLSearchParams({ decision: 'approve', csrf: broker.getCsrfToken() }).toString(),
+      });
+      assert.equal(approved.status, 303);
+      assert.equal(await pendingApproval, true);
+      await http.close();
+    } finally {
+      broker.close();
+      await rm(temporaryRoot, { recursive: true, force: true });
+    }
+  });
+
   it('refuses to start without a stable HTTPS public URL', async () => {
     const root = await mkdtemp(join(tmpdir(), 'localbridge-http-config-'));
     try {

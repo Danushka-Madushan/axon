@@ -6,7 +6,7 @@ import { cors } from 'hono/cors';
 import type { ServerType } from '@hono/node-server';
 import type { AppConfig } from '../config/schema.js';
 import type { Workspace } from '../core/workspace.js';
-import type { ApprovalProvider } from '../core/approval.js';
+import { LocalApprovalBroker, type ApprovalProvider } from '../core/approval.js';
 import { AuditLog } from '../core/audit.js';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -28,11 +28,59 @@ export interface HttpAppResult {
   readonly auditLog: AuditLog;
   readonly resourceUrl: URL;
   readonly issuer: URL;
+  readonly approvalBroker?: LocalApprovalBroker;
   close(): Promise<void>;
 }
 
 function hostnameOfOrigin(value: string): string {
   return new URL(value).hostname;
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[character] ?? character);
+}
+
+function isLoopbackApprovalRequest(request: Request, requireSameOrigin: boolean): boolean {
+  const host = request.headers.get('host')?.toLowerCase() ?? '';
+  if (!/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/.test(host)) return false;
+  if (request.headers.has('x-forwarded-host') || request.headers.has('x-forwarded-proto') || request.headers.has('forwarded') || request.headers.has('cf-connecting-ip')) {
+    return false;
+  }
+  const origin = request.headers.get('origin');
+  if (requireSameOrigin && origin !== `http://${host}`) return false;
+  if (origin !== null && origin !== `http://${host}`) return false;
+  const fetchSite = request.headers.get('sec-fetch-site');
+  if (fetchSite !== null && fetchSite !== 'same-origin' && fetchSite !== 'none') return false;
+  return true;
+}
+
+function renderApprovalPage(broker: LocalApprovalBroker): Response {
+  const pending = broker.listPending();
+  const csrf = escapeHtml(broker.getCsrfToken());
+  const cards = pending.map((item) => {
+    const paths = item.request.paths.map((path) => `<li>${escapeHtml(path)}</li>`).join('');
+    const warning = item.request.warning ? `<p class="warning">${escapeHtml(item.request.warning)}</p>` : '';
+    return `<article><h2>${escapeHtml(item.request.action)}</h2><p>${escapeHtml(item.request.summary)}</p>${warning}<p>Paths:</p><ul>${paths || '<li>(none)</li>'}</ul><p>${item.request.undoable ? 'An undo snapshot is available.' : 'No undo snapshot is available.'}</p><form method="post" action="/__local/approvals/${encodeURIComponent(item.id)}"><input type="hidden" name="csrf" value="${csrf}"><button class="approve" name="decision" value="approve">Approve this request</button><button class="deny" name="decision" value="deny">Deny</button></form></article>`;
+  }).join('');
+  const content = cards || '<p class="empty">There are no pending approvals.</p>';
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="5"><title>LocalBridge approvals</title><style>body{font:16px system-ui,sans-serif;max-width:760px;margin:3rem auto;padding:0 1rem;background:#f6f7f9;color:#20242a}h1{font-size:1.6rem}article{background:#fff;border:1px solid #d8dde4;border-radius:12px;padding:1.25rem;margin:1rem 0}p{line-height:1.5}.warning{color:#8a2d1b;font-weight:600}button{border:0;border-radius:8px;padding:.7rem 1rem;margin-right:.5rem;font-weight:600;cursor:pointer}.approve{background:#155eef;color:white}.deny{background:#e8ebef;color:#252a31}.empty{padding:1rem;background:#fff;border:1px solid #d8dde4;border-radius:12px}</style></head><body><h1>LocalBridge owner approval</h1><p>Review each request carefully. Only approve access or changes you recognize. This page is available from this computer only.</p>${content}</body></html>`;
+  return new Response(html, {
+    status: 200,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+      'x-content-type-options': 'nosniff',
+      'x-frame-options': 'DENY',
+      'referrer-policy': 'no-referrer',
+    },
+  });
 }
 
 function resolvePublicUrls(publicUrl: string | undefined): { issuer: URL; resourceUrl: URL } {
@@ -99,11 +147,15 @@ export function createHttpApp(options: CreateHttpAppOptions): HttpAppResult {
     join(stateRoot, 'oauth'),
   );
   const auditLog = new AuditLog(stateRoot);
+  const approvalProvider = options.approvalProvider ?? new LocalApprovalBroker(
+    `http://127.0.0.1:${options.config.port}/__local/approvals`,
+  );
+  const approvalBroker = approvalProvider instanceof LocalApprovalBroker ? approvalProvider : undefined;
 
   const oauth = createOAuthRouter({
     config: options.config,
     tokenStore,
-    ...(options.approvalProvider ? { approvalProvider: options.approvalProvider } : {}),
+    approvalProvider,
     issuer,
     resourceUrl,
     auditLog,
@@ -124,7 +176,7 @@ export function createHttpApp(options: CreateHttpAppOptions): HttpAppResult {
     commandAllowlist: options.config.allowedCommands,
     commandDenylist: options.config.deniedCommands,
     commandTimeoutMs: options.config.commandTimeoutMs,
-    ...(options.approvalProvider ? { approvalProvider: options.approvalProvider } : {}),
+     approvalProvider,
     ...(options.stateDirectory ? { stateDirectory: `${options.stateDirectory}/journal` } : {}),
     auditLog,
   }), {
@@ -140,9 +192,33 @@ export function createHttpApp(options: CreateHttpAppOptions): HttpAppResult {
   const app = createMcpHonoApp({
     host: '127.0.0.1',
     allowedHosts: [...new Set(['localhost', '127.0.0.1', '[::1]', publicHostname])],
-    allowedOrigins: [...new Set(configuredOrigins)],
+    allowedOrigins: [...new Set([...configuredOrigins, 'localhost', '127.0.0.1', '[::1]'])],
     maxRequestBodySize: 4 * 1024 * 1024,
   });
+
+  if (approvalBroker) {
+    app.get('/__local/approvals', (context) => {
+      if (!isLoopbackApprovalRequest(context.req.raw, false)) return new Response('Not found.', { status: 404 });
+      return renderApprovalPage(approvalBroker);
+    });
+    app.post('/__local/approvals/:id', async (context) => {
+      if (!isLoopbackApprovalRequest(context.req.raw, true)) return new Response('Not found.', { status: 404 });
+      const contentType = context.req.header('content-type') ?? '';
+      if (contentType.split(';', 1)[0]?.trim().toLowerCase() !== 'application/x-www-form-urlencoded') {
+        return new Response('Invalid form submission.', { status: 400 });
+      }
+      const body = await context.req.text();
+      if (Buffer.byteLength(body) > 2_048) return new Response('Invalid form submission.', { status: 400 });
+      const form = new URLSearchParams(body);
+      const decision = form.get('decision');
+      if ((decision !== 'approve' && decision !== 'deny') || !form.get('csrf')) {
+        return new Response('Invalid form submission.', { status: 400 });
+      }
+      const resolved = approvalBroker.resolvePending(context.req.param('id'), decision === 'approve', form.get('csrf') ?? '');
+      if (!resolved) return new Response('This approval has expired or the request token is invalid.', { status: 409 });
+      return new Response(null, { status: 303, headers: { location: '/__local/approvals', 'cache-control': 'no-store' } });
+    });
+  }
 
   app.route('/', oauth);
 
@@ -175,7 +251,11 @@ export function createHttpApp(options: CreateHttpAppOptions): HttpAppResult {
     auditLog,
     issuer,
     resourceUrl,
-    close: () => handler.close(),
+    ...(approvalBroker ? { approvalBroker } : {}),
+    close: async () => {
+      approvalBroker?.close();
+      await handler.close();
+    },
   };
 }
 

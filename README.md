@@ -15,10 +15,14 @@ The local MVP implementation is substantially in place:
 - Atomic writes, expected-hash checks and an external bounded undo journal.
 - Optional command execution using direct argument arrays, an executable allowlist, a scrubbed environment, output caps and process timeout handling.
 - Stateless MCP HTTP handler, OAuth metadata and authorization-code flow, S256 PKCE, resource-bound tokens, refresh rotation and revocation.
+- Client ID Metadata Documents (CIMD) as the preferred client identity, with a bounded, persisted Dynamic Client Registration (DCR) compatibility fallback for clients that still require it.
+- `offline_access` support for clients that request refresh-token access; access tokens last one hour and refresh grants last up to 30 days with single-use rotation.
+- A local owner-approval page for non-interactive/background launches, protected by loopback-only Host/Origin checks and a process-local CSRF token.
 - Loopback-only HTTP binding, Host/Origin validation, forwarded-header checks and configured-origin CORS.
 - Rotating local audit log. File contents, command arguments and bearer tokens are not written to the audit log.
+- Persistent public-client registration records alongside hashed OAuth token records, with automatic migration from the previous token-store format.
 
-**It is not yet declared production-ready.** The remaining acceptance work is to test real client authorization through a stable ngrok/Cloudflare Tunnel URL, run MCP Inspector and official conformance checks for modern and legacy protocol requests, and complete the remaining security review.
+**It is not yet declared production-ready.** The Cloudflare Tunnel configured for `localbridge.danushka.me` is running and the public `/mcp` endpoint has returned the expected OAuth `401` challenge. The remaining acceptance work is to complete an actual client authorization and tool-use flow, rerun the protocol suite on a cleanly exiting supported runtime, and complete the remaining security review.
 
 ## Requirements
 
@@ -52,9 +56,9 @@ The local MCP endpoint is:
 http://127.0.0.1:3000/mcp
 ```
 
-The public OAuth issuer/resource are derived from `PUBLIC_URL`. It must be a stable HTTPS **origin only**—no path, query or fragment. A random tunnel URL will not match the configured resource/audience.
+The public OAuth issuer/resource are derived from `PUBLIC_URL`. For the current named Cloudflare Tunnel, set `PUBLIC_URL=https://localbridge.danushka.me`. It must be a stable HTTPS **origin only**—no path, query or fragment. A random tunnel URL will not match the configured resource/audience.
 
-Start your tunnel separately and configure it to forward HTTPS traffic to `http://127.0.0.1:3000`. LocalBridge intentionally does not launch or manage the tunnel process. Keep the tunnel URL private until you have completed the OAuth and client verification steps.
+The Cloudflare Tunnel service should forward `localbridge.danushka.me` to `http://127.0.0.1:3000` without changing the `/mcp`, `/.well-known/*`, `/authorize`, `/token`, `/revoke` or `/register` paths. LocalBridge intentionally does not launch or manage the tunnel process. Keep command execution disabled unless it is required. The tunnel is public, but the MCP endpoint remains protected by OAuth bearer tokens.
 
 ## Configuration
 
@@ -81,8 +85,13 @@ OAuth scopes control which tools are registered for a client:
 - `workspace:read` is required for MCP access.
 - `workspace:write` is required for file mutations.
 - `workspace:exec` is required for command execution, and the server must also have `ENABLE_EXEC=true`.
+- `offline_access` may be requested by clients that need refresh tokens. It does not grant workspace access by itself.
 
-Write and execution actions require a local owner confirmation. Standalone mode asks for the literal word `yes` in the controlling terminal; non-interactive or timed-out prompts are denied. There is no model-side approval mechanism.
+Client ID Metadata Documents are preferred by the current MCP specification. The authorization server also exposes `POST /register` as a backward-compatible Dynamic Client Registration (DCR) fallback for older clients; DCR is deprecated in the 2026 specification but remains useful for compatibility. It accepts public clients only, requires authorization-code flow and S256 PKCE, restricts web redirects to HTTPS and native HTTP redirects to loopback, and limits registrations to 30 per five minutes. Client records are persisted outside the workspace, with a bounded capacity.
+
+Access tokens last one hour. Refresh grants last up to 30 days, rotate once per use and become invalid after revocation. Request `offline_access` for clients that need a refresh token.
+
+Write, command execution and OAuth consent require a local owner confirmation. A real terminal uses the literal word `yes`. When LocalBridge runs as a background service without a TTY, open `http://127.0.0.1:3000/__local/approvals` **on the same computer** and approve or deny each pending operation. The approval page rejects public tunnel hosts, forwarded requests and cross-origin submissions; requests expire after 60 seconds and are denied on shutdown. There is no model-side approval mechanism.
 
 Command execution is **not an operating-system sandbox**. An approved command runs as the LocalBridge user and may access files, credentials, processes and network resources available to that account. The allowlist is a policy convenience, not a security boundary. Keep execution disabled unless it is needed and the machine/workspace is trusted.
 
@@ -148,20 +157,22 @@ The package is configured with a `localbridge` executable and a `prepack` build 
 
 ## Client compatibility matrix
 
-No external client connection has been verified yet. Plan and regional eligibility must be checked against each provider's current requirements before recording a client as supported.
+No external client OAuth/tool round-trip has been completed yet. The public Cloudflare route and protected-resource challenge are verified, but clients must complete their own OAuth flow before being marked supported. Plan and regional eligibility is also provider-specific:
 
 | Client | Connection test | Plan / region requirement | Last tested |
 |---|---|---|---|
-| ChatGPT | Not tested | Not yet verified | — |
-| Google Gemini | Not tested | Not yet verified | — |
-| Claude | Not tested | Not yet verified | — |
+| ChatGPT | Not tested | Custom MCP server connections require Business or Enterprise/Edu and are web-only; workspace/admin permissions apply. OpenAI currently lists no geo restriction. | — |
+| Google Gemini Apps | Not tested | Custom Connected Apps require a personal Google Account, age 18+, English, History on, and US availability. This feature is not currently available in Sri Lanka. | — |
+| Claude | Not tested | Remote MCP connectors are available on Free, Pro, Max, Ultra, Team and Enterprise; Free is limited to one. Supports CIMD, DCR or a registered OAuth client. | — |
+
+Official client setup references: [ChatGPT custom MCP servers](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt), [Gemini custom Connected Apps](https://support.google.com/gemini/answer/17209137), and [Claude remote MCP connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
 
 ## Known verification gaps
 
-- No completed end-to-end connection through a real public tunnel yet.
+- The Cloudflare route has been verified to serve the live OAuth-protected `/mcp` endpoint; a full third-party OAuth and tool-call round-trip remains untested.
 - No client compatibility results recorded for ChatGPT, Gemini or Claude.
 - The full 2026-07-28 Conformance Suite is not yet passing; four stateless checks require diagnostic fixture tools, and the Windows conformance runner has a shutdown assertion.
-- Dynamic Client Registration fallback is not implemented; the current authorization server advertises Client ID Metadata Document support.
+- Dynamic Client Registration is implemented as a bounded compatibility fallback; Client ID Metadata Documents remain preferred.
 - The future VS Code approval dialog/provider and the P2 process-management/LSP tools are not part of this standalone MVP.
 
 Do not expose an unfinished or unverified server to the public internet.

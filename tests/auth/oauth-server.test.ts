@@ -61,7 +61,9 @@ describe('LocalBridge OAuth authorization server', () => {
       assert.equal(asResponse.status, 200);
       assert.equal(asMetadata['issuer'], 'https://bridge.example');
       assert.equal(asMetadata['authorization_endpoint'], 'https://bridge.example/authorize');
+      assert.equal(asMetadata['registration_endpoint'], 'https://bridge.example/register');
       assert.deepEqual(asMetadata['code_challenge_methods_supported'], ['S256']);
+      assert.ok((asMetadata['scopes_supported'] as string[]).includes('offline_access'));
 
       const resourceResponse = await app.request('/.well-known/oauth-protected-resource/mcp');
       const resourceMetadata = await resourceResponse.json() as Record<string, unknown>;
@@ -109,7 +111,7 @@ describe('LocalBridge OAuth authorization server', () => {
       authorizeUrl.searchParams.set('response_type', 'code');
       authorizeUrl.searchParams.set('state', 'csrf-state-123');
       authorizeUrl.searchParams.set('resource', resource);
-      authorizeUrl.searchParams.set('scope', 'workspace:read workspace:write');
+      authorizeUrl.searchParams.set('scope', 'workspace:read workspace:write offline_access');
       authorizeUrl.searchParams.set('code_challenge', challenge);
       authorizeUrl.searchParams.set('code_challenge_method', 'S256');
 
@@ -136,7 +138,7 @@ describe('LocalBridge OAuth authorization server', () => {
       });
       assert.equal(tokenResponse.status, 200);
       const issued = await tokenResponse.json() as { access_token: string; refresh_token: string; scope: string };
-      assert.equal(issued.scope, 'workspace:read workspace:write');
+      assert.equal(issued.scope, 'offline_access workspace:read workspace:write');
       assert.equal((await store.verifyAccessToken(issued.access_token)).scopes.includes('workspace:write'), true);
 
       const replay = await app.request('/token', {
@@ -224,6 +226,157 @@ describe('LocalBridge OAuth authorization server', () => {
         body: new URLSearchParams({ grant_type: 'authorization_code', code: secondCode, client_id: clientId, redirect_uri: 'http://127.0.0.1:8765/other', code_verifier: secondChallenge.verifier, resource }).toString(),
       });
       assert.equal(mismatchedRedirect.status, 400);
+    } finally {
+      await rm(temporaryRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('supports persisted Dynamic Client Registration as a public-client fallback', async () => {
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-oauth-dcr-'));
+    const stateDirectory = join(temporaryRoot, 'state');
+    const redirectUri = 'http://127.0.0.1:8765/oauth/callback';
+    try {
+      const firstStore = new OAuthTokenStore(stateDirectory);
+      const registrationApp = createOAuthRouter({
+        config: createConfig(temporaryRoot),
+        tokenStore: firstStore,
+        issuer: new URL('https://bridge.example'),
+        resourceUrl: new URL(resource),
+      });
+
+      const invalidWebRedirect = await registrationApp.request('/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          client_name: 'Native test client',
+          redirect_uris: [redirectUri],
+          application_type: 'web',
+        }),
+      });
+      assert.equal(invalidWebRedirect.status, 400);
+
+      const registration = await registrationApp.request('/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          client_name: 'Native test client',
+          redirect_uris: [redirectUri],
+          application_type: 'native',
+          grant_types: ['authorization_code', 'refresh_token'],
+          response_types: ['code'],
+          token_endpoint_auth_method: 'none',
+        }),
+      });
+      assert.equal(registration.status, 201);
+      const client = await registration.json() as { client_id: string; application_type: string; token_endpoint_auth_method: string };
+      assert.match(client.client_id, /^lb_[A-Za-z0-9_-]{43}$/);
+      assert.equal(client.application_type, 'native');
+      assert.equal(client.token_endpoint_auth_method, 'none');
+
+      // A new token-store instance represents a LocalBridge process restart.
+      const reloadedStore = new OAuthTokenStore(stateDirectory);
+      const app = createOAuthRouter({
+        config: createConfig(temporaryRoot),
+        tokenStore: reloadedStore,
+        approvalProvider: { confirm: async () => true },
+        issuer: new URL('https://bridge.example'),
+        resourceUrl: new URL(resource),
+      });
+      const { verifier, challenge } = pkce();
+      const authorizeUrl = new URL('/authorize', 'http://localhost');
+      authorizeUrl.search = new URLSearchParams({
+        client_id: client.client_id,
+        redirect_uri: redirectUri,
+        response_type: 'code',
+        state: 'dcr-state',
+        resource,
+        scope: 'workspace:read offline_access',
+        code_challenge: challenge,
+        code_challenge_method: 'S256',
+      }).toString();
+
+      const authorization = await app.request(authorizeUrl.toString());
+      assert.equal(authorization.status, 302);
+      const redirect = new URL(authorization.headers.get('location') ?? '');
+      assert.equal(redirect.searchParams.get('state'), 'dcr-state');
+      assert.equal(redirect.searchParams.get('iss'), 'https://bridge.example');
+      const code = redirect.searchParams.get('code');
+      assert.ok(code);
+
+      const tokenResponse = await app.request('/token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'authorization_code',
+          code,
+          client_id: client.client_id,
+          redirect_uri: redirectUri,
+          code_verifier: verifier,
+          resource,
+        }).toString(),
+      });
+      assert.equal(tokenResponse.status, 200);
+      const issued = await tokenResponse.json() as { access_token: string; refresh_token: string; scope: string };
+      assert.equal(issued.scope, 'offline_access workspace:read');
+      assert.equal((await reloadedStore.verifyAccessToken(issued.access_token)).clientId, client.client_id);
+
+      const refreshResponse = await app.request('/token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'refresh_token',
+          refresh_token: issued.refresh_token,
+          client_id: client.client_id,
+          resource,
+        }).toString(),
+      });
+      assert.equal(refreshResponse.status, 200);
+
+      const codeOnlyRegistration = await app.request('/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          client_name: 'Authorization-code-only client',
+          redirect_uris: [redirectUri],
+          application_type: 'native',
+          grant_types: ['authorization_code'],
+          response_types: ['code'],
+          token_endpoint_auth_method: 'none',
+        }),
+      });
+      assert.equal(codeOnlyRegistration.status, 201);
+      const codeOnlyClient = await codeOnlyRegistration.json() as { client_id: string };
+      const codeOnlyPkce = pkce();
+      const codeOnlyAuthorize = new URL('/authorize', 'http://localhost');
+      codeOnlyAuthorize.search = new URLSearchParams({
+        client_id: codeOnlyClient.client_id,
+        redirect_uri: redirectUri,
+        response_type: 'code',
+        state: 'code-only-state',
+        resource,
+        scope: 'workspace:read offline_access',
+        code_challenge: codeOnlyPkce.challenge,
+        code_challenge_method: 'S256',
+      }).toString();
+      const codeOnlyAuthorization = await app.request(codeOnlyAuthorize.toString());
+      assert.equal(codeOnlyAuthorization.status, 302);
+      const codeOnlyCode = new URL(codeOnlyAuthorization.headers.get('location') ?? '').searchParams.get('code');
+      assert.ok(codeOnlyCode);
+      const codeOnlyTokenResponse = await app.request('/token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'authorization_code',
+          code: codeOnlyCode,
+          client_id: codeOnlyClient.client_id,
+          redirect_uri: redirectUri,
+          code_verifier: codeOnlyPkce.verifier,
+          resource,
+        }).toString(),
+      });
+      assert.equal(codeOnlyTokenResponse.status, 200);
+      const codeOnlyTokens = await codeOnlyTokenResponse.json() as Record<string, unknown>;
+      assert.equal('refresh_token' in codeOnlyTokens, false);
     } finally {
       await rm(temporaryRoot, { recursive: true, force: true });
     }

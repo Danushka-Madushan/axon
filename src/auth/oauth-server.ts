@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Hono } from 'hono';
 import { oauthMetadataResponse, type OAuthMetadata } from '@modelcontextprotocol/server';
+import { z } from 'zod';
 import type { ApprovalProvider } from '../core/approval.js';
 import type { AuditLog } from '../core/audit.js';
 import { TerminalApprovalProvider } from '../core/approval.js';
@@ -8,10 +9,20 @@ import type { AppConfig } from '../config/schema.js';
 import { resolveClientMetadata, type ClientMetadata } from './client-metadata.js';
 import { OAuthTokenStore } from './token-store.js';
 
-const ALLOWED_SCOPES = new Set(['workspace:read', 'workspace:write', 'workspace:exec']);
+const ALLOWED_SCOPES = new Set(['workspace:read', 'workspace:write', 'workspace:exec', 'offline_access']);
 const AUTH_CODE_LIFETIME_MS = 5 * 60 * 1000;
 const MAX_FORM_BYTES = 8 * 1024;
+const MAX_REGISTRATION_BYTES = 8 * 1024;
 const CODE_VERIFIER_PATTERN = /^[A-Za-z0-9\-._~]{43,128}$/;
+
+const registrationRequestSchema = z.object({
+  client_name: z.string().trim().min(1).max(160).optional(),
+  redirect_uris: z.array(z.string().url()).min(1).max(20),
+  grant_types: z.array(z.enum(['authorization_code', 'refresh_token'])).default(['authorization_code', 'refresh_token']),
+  response_types: z.array(z.literal('code')).default(['code']),
+  token_endpoint_auth_method: z.literal('none').default('none'),
+  application_type: z.enum(['web', 'native']).default('web'),
+});
 
 interface AuthorizationCode {
   readonly codeHash: string;
@@ -19,6 +30,7 @@ interface AuthorizationCode {
   readonly redirectUri: string;
   readonly codeChallenge: string;
   readonly scopes: string[];
+  readonly refreshTokenAllowed: boolean;
   readonly resource: string;
   readonly expiresAt: number;
   readonly createdAt: number;
@@ -115,7 +127,7 @@ async function parseForm(request: Request): Promise<URLSearchParams> {
   return new URLSearchParams(text);
 }
 
-function makeMetadata(issuer: URL): OAuthMetadata {
+function makeMetadata(issuer: URL): OAuthMetadata & { registration_endpoint: string } {
   return {
     issuer: issuer.toString().replace(/\/$/, ''),
     authorization_endpoint: new URL('/authorize', issuer).toString(),
@@ -126,10 +138,22 @@ function makeMetadata(issuer: URL): OAuthMetadata {
     grant_types_supported: ['authorization_code', 'refresh_token'],
     token_endpoint_auth_methods_supported: ['none'],
     code_challenge_methods_supported: ['S256'],
-    scopes_supported: ['workspace:read', 'workspace:write', 'workspace:exec'],
+    scopes_supported: ['workspace:read', 'workspace:write', 'workspace:exec', 'offline_access'],
     client_id_metadata_document_supported: true,
     authorization_response_iss_parameter_supported: true,
+    registration_endpoint: new URL('/register', issuer).toString(),
   };
+}
+
+function validateDynamicRedirectUri(value: string, applicationType: 'web' | 'native'): void {
+  const uri = new URL(value);
+  const loopback = ['127.0.0.1', '::1', '[::1]', 'localhost'].includes(uri.hostname.toLowerCase());
+  if (uri.protocol !== 'https:' && !(applicationType === 'native' && uri.protocol === 'http:' && loopback)) {
+    throw new Error('Web client redirect URIs must use HTTPS; native clients may use HTTP only on loopback.');
+  }
+  if (uri.username || uri.password || uri.hash) {
+    throw new Error('Client redirect URIs cannot include credentials or fragments.');
+  }
 }
 
 export function createOAuthRouter(options: OAuthServerOptions): Hono {
@@ -161,6 +185,87 @@ export function createOAuthRouter(options: OAuthServerOptions): Hono {
     for (const [key, item] of rateBuckets) if (item.resetAt <= now) rateBuckets.delete(key);
   }
 
+  async function resolveOAuthClient(clientId: string): Promise<ClientMetadata> {
+    const registered = await options.tokenStore.findRegisteredClient(clientId);
+    if (registered) {
+      return {
+        client_id: registered.clientId,
+        client_name: registered.clientName,
+        redirect_uris: [...registered.redirectUris],
+        grant_types: [...registered.grantTypes],
+        response_types: [...registered.responseTypes],
+        token_endpoint_auth_method: registered.tokenEndpointAuthMethod,
+      };
+    }
+    return (options.clientMetadataResolver ?? resolveClientMetadata)(clientId);
+  }
+
+  app.post('/register', async (context) => {
+    prune();
+    if (!rateLimit('register:global', 30, 5 * 60 * 1000)) {
+      return errorResponse('temporarily_unavailable', 'Too many client registrations. Try again later.', 429);
+    }
+    const contentType = context.req.header('content-type') ?? '';
+    if (contentType.split(';', 1)[0]?.trim().toLowerCase() !== 'application/json') {
+      return errorResponse('invalid_client_metadata', 'Client registration requires an application/json request body.');
+    }
+    const declaredLength = Number(context.req.header('content-length') ?? 0);
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_REGISTRATION_BYTES) {
+      return errorResponse('invalid_client_metadata', 'The registration request exceeds the 8 KiB limit.');
+    }
+    let body: unknown;
+    try {
+      const raw = await context.req.text();
+      if (Buffer.byteLength(raw) > MAX_REGISTRATION_BYTES) {
+        return errorResponse('invalid_client_metadata', 'The registration request exceeds the 8 KiB limit.');
+      }
+      body = JSON.parse(raw) as unknown;
+    } catch {
+      return errorResponse('invalid_client_metadata', 'The registration request must contain valid JSON.');
+    }
+
+    const parsed = registrationRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return errorResponse('invalid_client_metadata', 'Only public clients using authorization_code, response_type=code and token_endpoint_auth_method=none are supported.');
+    }
+    if (!parsed.data.grant_types.includes('authorization_code') || parsed.data.response_types.length !== 1) {
+      return errorResponse('invalid_client_metadata', 'The client must register authorization_code and response_type=code.');
+    }
+    try {
+      for (const redirectUri of parsed.data.redirect_uris) {
+        validateDynamicRedirectUri(redirectUri, parsed.data.application_type);
+      }
+    } catch (error) {
+      return errorResponse('invalid_redirect_uri', error instanceof Error ? error.message : 'Invalid redirect URI.');
+    }
+
+    try {
+      const registered = await options.tokenStore.registerClient({
+        clientName: parsed.data.client_name ?? 'MCP client',
+        redirectUris: parsed.data.redirect_uris,
+        grantTypes: parsed.data.grant_types,
+        responseTypes: ['code'],
+        tokenEndpointAuthMethod: 'none',
+        applicationType: parsed.data.application_type,
+      });
+      await auditAuth(options.auditLog, 'oauth_client_register', 'success');
+      return context.json({
+        client_id: registered.clientId,
+        client_id_issued_at: registered.createdAt,
+        client_name: registered.clientName,
+        redirect_uris: registered.redirectUris,
+        grant_types: registered.grantTypes,
+        response_types: registered.responseTypes,
+        token_endpoint_auth_method: registered.tokenEndpointAuthMethod,
+        application_type: registered.applicationType,
+      }, 201, { 'cache-control': 'no-store', pragma: 'no-cache' });
+    } catch {
+      return errorResponse('temporarily_unavailable', 'Client registration is temporarily unavailable.', 503);
+    }
+  });
+
+  app.all('/register', () => errorResponse('invalid_request', 'Only POST is supported.', 405));
+
   app.get('/authorize', async (context) => {
     prune();
     const query = new URL(context.req.url).searchParams;
@@ -189,7 +294,7 @@ export function createOAuthRouter(options: OAuthServerOptions): Hono {
     let scopes: string[];
     let normalizedResource: string;
     try {
-      metadata = await (options.clientMetadataResolver ?? resolveClientMetadata)(clientId);
+      metadata = await resolveOAuthClient(clientId);
       if (!metadata.redirect_uris.includes(redirectUri)) return errorResponse('invalid_request', 'redirect_uri must exactly match a URI registered in the client metadata document.');
       scopes = parseScopes(scopeValue);
       if (options.config.readOnly && scopes.includes('workspace:write')) {
@@ -226,6 +331,7 @@ export function createOAuthRouter(options: OAuthServerOptions): Hono {
       codeChallenge: challenge,
       scopes,
       resource: normalizedResource,
+      refreshTokenAllowed: metadata.grant_types?.includes('refresh_token') === true && scopes.includes('offline_access'),
       expiresAt: Date.now() + AUTH_CODE_LIFETIME_MS,
       createdAt: Date.now(),
     };
@@ -277,7 +383,7 @@ export function createOAuthRouter(options: OAuthServerOptions): Hono {
       if (pkceChallenge(verifier) !== record.codeChallenge) return errorResponse('invalid_grant', 'The PKCE code_verifier does not match the authorization request.');
 
       try {
-        const tokens = await options.tokenStore.issue(clientId, resource, record.scopes);
+        const tokens = await options.tokenStore.issue(clientId, resource, record.scopes, record.refreshTokenAllowed);
         await auditAuth(options.auditLog, 'oauth_token_issue', 'success', clientId);
         return context.json(tokens, 200, {
           'cache-control': 'no-store',
@@ -322,7 +428,7 @@ export function createOAuthRouter(options: OAuthServerOptions): Hono {
     const response = oauthMetadataResponse(context.req.raw, {
       oauthMetadata,
       resourceServerUrl: resourceUrl,
-      scopesSupported: ['workspace:read', 'workspace:write', 'workspace:exec'],
+      scopesSupported: ['workspace:read', 'workspace:write', 'workspace:exec', 'offline_access'],
       resourceName: 'LocalBridge workspace',
     });
     if (response) return response;

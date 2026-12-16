@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createInterface } from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
 
@@ -8,6 +8,82 @@ export interface ApprovalRequest {
   readonly paths: readonly string[];
   readonly undoable: boolean;
   readonly warning?: string;
+}
+
+const MAX_PENDING_APPROVALS = 64;
+
+interface PendingApproval {
+  readonly id: string;
+  readonly request: ApprovalRequest;
+  readonly createdAt: number;
+  readonly resolve: (approved: boolean) => void;
+  readonly timer: NodeJS.Timeout;
+}
+
+/**
+ * Uses the terminal when available and otherwise waits for an explicit
+ * decision on LocalBridge's loopback-only approval page. The HTTP layer must
+ * enforce loopback Host/Origin checks before exposing this broker's methods.
+ */
+export class LocalApprovalBroker implements ApprovalProvider {
+  private readonly pending = new Map<string, PendingApproval>();
+  private readonly csrfToken = randomBytes(32).toString('base64url');
+  private readonly terminal = new TerminalApprovalProvider();
+
+  public constructor(
+    private readonly approvalUrl: string,
+    private readonly timeoutMs = 60_000,
+    private readonly useTerminal = true,
+  ) {}
+
+  public async confirm(request: ApprovalRequest): Promise<boolean> {
+    if (this.useTerminal && stdin.isTTY && stdout.isTTY) return this.terminal.confirm(request);
+    if (this.pending.size >= MAX_PENDING_APPROVALS) return false;
+
+    return new Promise<boolean>((resolve) => {
+      const id = randomUUID();
+      const timer = setTimeout(() => this.finish(id, false), this.timeoutMs);
+      timer.unref();
+      this.pending.set(id, {
+        id,
+        request,
+        createdAt: Date.now(),
+        resolve,
+        timer,
+      });
+      process.stderr.write(`[LocalBridge] Local approval required. Open ${this.approvalUrl} on this computer.\n`);
+    });
+  }
+
+  public listPending(): readonly Omit<PendingApproval, 'resolve' | 'timer'>[] {
+    return [...this.pending.values()]
+      .sort((left, right) => left.createdAt - right.createdAt)
+      .map(({ id, request, createdAt }) => ({ id, request, createdAt }));
+  }
+
+  public getCsrfToken(): string {
+    return this.csrfToken;
+  }
+
+  public resolvePending(id: string, approved: boolean, suppliedCsrfToken: string): boolean {
+    const expected = Buffer.from(this.csrfToken, 'utf8');
+    const supplied = Buffer.from(suppliedCsrfToken, 'utf8');
+    if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) return false;
+    return this.finish(id, approved);
+  }
+
+  public close(): void {
+    for (const id of this.pending.keys()) this.finish(id, false);
+  }
+
+  private finish(id: string, approved: boolean): boolean {
+    const item = this.pending.get(id);
+    if (!item) return false;
+    this.pending.delete(id);
+    clearTimeout(item.timer);
+    item.resolve(approved);
+    return true;
+  }
 }
 
 export interface ApprovalProvider {

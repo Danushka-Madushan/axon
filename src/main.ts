@@ -22,6 +22,7 @@ async function main(): Promise<void> {
   process.stderr.write(`[LocalBridge] Workspace: ${workspace.root}\n`);
   process.stderr.write(`[LocalBridge] MCP endpoint: http://127.0.0.1:${parsed.config.port}/mcp\n`);
   process.stderr.write(`[LocalBridge] Public resource: ${http.resourceUrl.toString()}\n`);
+  process.stderr.write(`[LocalBridge] Local owner approvals: http://127.0.0.1:${parsed.config.port}/__local/approvals (loopback only)\n`);
   process.stderr.write(`[LocalBridge] Read-only: ${parsed.config.readOnly ? 'yes' : 'no'}; command execution: ${parsed.config.enableExec && !parsed.config.readOnly ? 'enabled by policy (still requires workspace:exec scope and local approval)' : 'disabled'}\n`);
   process.stderr.write('[LocalBridge] Do not publish the tunnel URL until OAuth approval and token exchange have been tested with your intended client.\n');
 

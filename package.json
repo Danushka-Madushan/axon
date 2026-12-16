@@ -26,8 +26,8 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "oxlint src tests",
-    "test": "tsx --test tests/auth/token-store.test.ts tests/auth/oauth-server.test.ts tests/server/http.test.ts tests/config/parse.test.ts tests/core/audit.test.ts tests/core/workspace.test.ts tests/tools/inspection.test.ts tests/tools/git.test.ts tests/tools/mutations.test.ts tests/tools/commands.test.ts",
-    "test:watch": "tsx --test --watch tests/auth/token-store.test.ts tests/auth/oauth-server.test.ts tests/server/http.test.ts tests/config/parse.test.ts tests/core/audit.test.ts tests/core/workspace.test.ts tests/tools/inspection.test.ts tests/tools/git.test.ts tests/tools/mutations.test.ts tests/tools/commands.test.ts",
+    "test": "tsx --test tests/auth/token-store.test.ts tests/auth/oauth-server.test.ts tests/server/http.test.ts tests/config/parse.test.ts tests/core/approval.test.ts tests/core/audit.test.ts tests/core/workspace.test.ts tests/tools/inspection.test.ts tests/tools/git.test.ts tests/tools/mutations.test.ts tests/tools/commands.test.ts",
+    "test:watch": "tsx --test --watch tests/auth/token-store.test.ts tests/auth/oauth-server.test.ts tests/server/http.test.ts tests/config/parse.test.ts tests/core/approval.test.ts tests/core/audit.test.ts tests/core/workspace.test.ts tests/tools/inspection.test.ts tests/tools/git.test.ts tests/tools/mutations.test.ts tests/tools/commands.test.ts",
     "check": "npm run typecheck && npm run lint && npm test"
   },
   "dependencies": {

@@ -8,31 +8,61 @@ import { OAuthError, OAuthErrorCode, type AuthInfo, type OAuthTokenVerifier } fr
 const accessLifetimeSeconds = 60 * 60;
 const refreshLifetimeSeconds = 30 * 24 * 60 * 60;
 const maxStoredTokens = 2_000;
+const maxRegisteredClients = 2_000;
 
 const tokenRecordSchema = z.object({
   accessHash: z.string().length(64),
-  refreshHash: z.string().length(64),
-  clientId: z.string().url(),
+  refreshHash: z.string().length(64).optional(),
+  clientId: z.string().min(1).max(512),
   resource: z.string().url(),
   scopes: z.array(z.string()),
   expiresAt: z.number().int().positive(),
-  refreshExpiresAt: z.number().int().positive(),
+  refreshExpiresAt: z.number().int().positive().optional(),
   createdAt: z.number().int().positive(),
 });
 
 const tokenDocumentSchema = z.object({
-  version: z.literal(1),
+  version: z.literal(2),
   tokens: z.array(tokenRecordSchema).max(maxStoredTokens),
+  clients: z.array(z.object({
+    clientId: z.string().min(1).max(512),
+    clientName: z.string().min(1).max(160),
+    redirectUris: z.array(z.string().url()).min(1).max(20),
+    grantTypes: z.array(z.enum(['authorization_code', 'refresh_token'])),
+    responseTypes: z.array(z.literal('code')),
+    tokenEndpointAuthMethod: z.literal('none'),
+    applicationType: z.enum(['web', 'native']),
+    createdAt: z.number().int().positive(),
+  })).max(maxRegisteredClients),
+});
+
+const legacyTokenDocumentSchema = z.object({
+  version: z.literal(1),
+  tokens: z.array(tokenRecordSchema.extend({
+    refreshHash: z.string().length(64),
+    refreshExpiresAt: z.number().int().positive(),
+  })).max(maxStoredTokens),
 });
 
 type TokenRecord = z.infer<typeof tokenRecordSchema>;
 type TokenDocument = z.infer<typeof tokenDocumentSchema>;
 
+export interface RegisteredOAuthClient {
+  readonly clientId: string;
+  readonly clientName: string;
+  readonly redirectUris: readonly string[];
+  readonly grantTypes: readonly ('authorization_code' | 'refresh_token')[];
+  readonly responseTypes: readonly ['code'];
+  readonly tokenEndpointAuthMethod: 'none';
+  readonly applicationType: 'web' | 'native';
+  readonly createdAt: number;
+}
+
 export interface IssuedTokens {
   readonly access_token: string;
   readonly token_type: 'Bearer';
   readonly expires_in: number;
-  readonly refresh_token: string;
+  readonly refresh_token?: string;
   readonly scope: string;
 }
 
@@ -59,24 +89,64 @@ export class OAuthTokenStore implements OAuthTokenVerifier {
     this.filePath = join(stateDirectory, 'tokens.json');
   }
 
-  public async issue(clientId: string, resource: string, scopes: readonly string[]): Promise<IssuedTokens> {
+  public async registerClient(input: Omit<RegisteredOAuthClient, 'clientId' | 'createdAt'>): Promise<RegisteredOAuthClient> {
+    return this.serialized(async () => {
+      const document = await this.load();
+      if (document.clients.length >= maxRegisteredClients) {
+        throw new Error('LocalBridge has reached its registered-client capacity.');
+      }
+      const client: RegisteredOAuthClient = {
+        ...input,
+        clientId: `lb_${createOpaqueToken()}`,
+        createdAt: Math.floor(Date.now() / 1000),
+      };
+      document.clients.push({
+        ...client,
+        redirectUris: [...client.redirectUris],
+        grantTypes: [...client.grantTypes],
+        responseTypes: [...client.responseTypes],
+      });
+      await this.save(document);
+      return client;
+    });
+  }
+
+  public async findRegisteredClient(clientId: string): Promise<RegisteredOAuthClient | null> {
+    const document = await this.load();
+    const client = document.clients.find((item) => item.clientId === clientId);
+    return client ? {
+      ...client,
+      redirectUris: [...client.redirectUris],
+      grantTypes: [...client.grantTypes],
+      responseTypes: ['code'],
+    } : null;
+  }
+
+  public async issue(
+    clientId: string,
+    resource: string,
+    scopes: readonly string[],
+    allowRefreshToken = true,
+  ): Promise<IssuedTokens> {
     return this.serialized(async () => {
       const document = await this.load();
       const now = Math.floor(Date.now() / 1000);
       const accessToken = createOpaqueToken();
-      const refreshToken = createOpaqueToken();
+      const refreshToken = allowRefreshToken ? createOpaqueToken() : undefined;
       const record: TokenRecord = {
         accessHash: hashToken(accessToken),
-        refreshHash: hashToken(refreshToken),
         clientId,
         resource,
         scopes: [...new Set(scopes)].sort(),
         expiresAt: now + accessLifetimeSeconds,
-        refreshExpiresAt: now + refreshLifetimeSeconds,
         createdAt: now,
+        ...(refreshToken ? {
+          refreshHash: hashToken(refreshToken),
+          refreshExpiresAt: now + refreshLifetimeSeconds,
+        } : {}),
       };
 
-      document.tokens = document.tokens.filter((item) => item.refreshExpiresAt > now);
+      document.tokens = document.tokens.filter((item) => (item.refreshExpiresAt ?? item.expiresAt) > now);
       if (document.tokens.length >= maxStoredTokens) {
         throw new Error('LocalBridge has reached its active token capacity. Revoke unused tokens and retry.');
       }
@@ -86,7 +156,7 @@ export class OAuthTokenStore implements OAuthTokenVerifier {
         access_token: accessToken,
         token_type: 'Bearer',
         expires_in: accessLifetimeSeconds,
-        refresh_token: refreshToken,
+        ...(refreshToken ? { refresh_token: refreshToken } : {}),
         scope: record.scopes.join(' '),
       };
     });
@@ -98,7 +168,7 @@ export class OAuthTokenStore implements OAuthTokenVerifier {
       const now = Math.floor(Date.now() / 1000);
       const refreshHash = hashToken(refreshToken);
       const index = document.tokens.findIndex((item) =>
-        item.refreshHash === refreshHash &&
+        item.refreshHash === refreshHash && item.refreshExpiresAt !== undefined &&
         item.clientId === clientId &&
         item.resource === resource &&
         item.refreshExpiresAt > now,
@@ -174,11 +244,16 @@ export class OAuthTokenStore implements OAuthTokenVerifier {
     try {
       const parsed: unknown = JSON.parse(await readFile(this.filePath, 'utf8'));
       const result = tokenDocumentSchema.safeParse(parsed);
-      if (!result.success) throw new Error('Invalid token database schema.');
-      this.document = result.data;
+      if (result.success) {
+        this.document = result.data;
+      } else {
+        const legacy = legacyTokenDocumentSchema.safeParse(parsed);
+        if (!legacy.success) throw new Error('Invalid token database schema.');
+        this.document = { version: 2, tokens: legacy.data.tokens, clients: [] };
+      }
     } catch (error) {
       if (isNodeError(error) && error.code === 'ENOENT') {
-        this.document = { version: 1, tokens: [] };
+        this.document = { version: 2, tokens: [], clients: [] };
       } else {
         throw new Error('The OAuth token database is corrupt or inaccessible. It was not reset.', { cause: error });
       }
