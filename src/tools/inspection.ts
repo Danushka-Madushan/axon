@@ -32,7 +32,7 @@ export const listFilesOutputSchema = z.object({
     path: z.string(),
     kind: z.enum(['file', 'directory']),
     size: z.number().int().nonnegative().nullable(),
-    modifiedAt: z.string().nullable(),
+    modifiedAt: z.string(),
   })),
   returnedCount: z.number().int().nonnegative(),
   nextOffset: z.number().int().nonnegative().nullable(),
@@ -114,7 +114,7 @@ interface InternalEntry {
   readonly absolutePath: string;
   readonly kind: 'file' | 'directory';
   readonly size: number | null;
-  readonly modifiedAt: string | null;
+  readonly modifiedAt: string;
 }
 
 interface WalkResult {

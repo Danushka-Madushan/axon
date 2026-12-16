@@ -109,6 +109,39 @@ npm audit
 
 The tests cover configuration validation, sandbox boundaries, inspection/search, Git path scoping, mutation approval, stale writes, undo conflicts, OAuth/PKCE/token lifecycle, authenticated modern `server/discover`, the 2025 stateless `initialize` / `tools/list` fallback, HTTP Host/Origin/CORS behavior, command policy/timeouts and audit logging.
 
+## Protocol conformance checks
+
+The Inspector CLI has been exercised against the local harness in both modern and legacy protocol modes. `tools/list` passed strict schema validation with no portability warnings; a modern `get_environment` tool call also returned valid structured content.
+
+The official Conformance Suite `0.2.0-alpha.12` is currently needed for the `2026-07-28` protocol revision. Current results:
+
+- `tools-list`: 4/4 checks passed.
+- `dns-rebinding-protection`: 2/2 checks passed.
+- `server-stateless`: 24/28 checks passed with zero warnings. Four checks cannot be exercised because the suite expects diagnostic fixture tools (`test_missing_capability`, `test_streaming_elicitation` and `test_logging_tool`) that are intentionally not part of LocalBridge's production tool catalogue. This is not a full conformance pass.
+
+On this Windows test machine, the conformance CLI also hit a Node/libuv handle-close assertion after some scenarios had printed successful results. Inspector's tested commands exited cleanly. Re-run on a supported Node runtime and platform before treating these results as final release evidence.
+
+### Running the local-only harness
+
+The harness uses an empty temporary workspace, bypasses OAuth so protocol behavior can be tested independently, and binds only to loopback. It must never be exposed through a public tunnel.
+
+In one PowerShell window:
+
+```powershell
+$env:CONFORMANCE_PORT = '3400'
+npx tsx scripts/conformance-server.ts
+```
+
+In another window:
+
+```powershell
+npx --yes @modelcontextprotocol/inspector@latest --cli --protocol-era modern --server-url http://127.0.0.1:3400/mcp --transport http --method tools/list --strict
+npx --yes @modelcontextprotocol/inspector@latest --cli --protocol-era legacy --server-url http://127.0.0.1:3400/mcp --transport http --method tools/list --strict
+npx --yes @modelcontextprotocol/conformance@alpha server --url http://127.0.0.1:3400/mcp --scenario server-stateless --spec-version 2026-07-28
+```
+
+Stop the harness with Ctrl+C when finished.
+
 ## Distribution
 
 The package is configured with a `localbridge` executable and a `prepack` build step so it can be distributed as an npm package and invoked through `npx` after publication. It has **not** been published to npm yet. Node.js and a tunnel tool are still required; “no local agent install” means there is no separate agent application to install on the client machine.
@@ -127,7 +160,7 @@ No external client connection has been verified yet. Plan and regional eligibili
 
 - No completed end-to-end connection through a real public tunnel yet.
 - No client compatibility results recorded for ChatGPT, Gemini or Claude.
-- MCP Inspector and the official conformance suite have not yet been run.
+- The full 2026-07-28 Conformance Suite is not yet passing; four stateless checks require diagnostic fixture tools, and the Windows conformance runner has a shutdown assertion.
 - Dynamic Client Registration fallback is not implemented; the current authorization server advertises Client ID Metadata Document support.
 - The future VS Code approval dialog/provider and the P2 process-management/LSP tools are not part of this standalone MVP.
 

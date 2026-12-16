@@ -127,6 +127,11 @@ describe('LocalBridge HTTP boundary', () => {
       assert.equal(responsePayload['jsonrpc'], '2.0');
       assert.equal(responsePayload['id'], 1);
       assert.ok(responsePayload['result'] !== null && typeof responsePayload['result'] === 'object');
+      const discoverResult = responsePayload['result'] as Record<string, unknown>;
+      assert.deepEqual(
+        (discoverResult['capabilities'] as Record<string, unknown>)['tools'],
+        { listChanged: false },
+      );
     } finally {
       await rm(temporaryRoot, { recursive: true, force: true });
     }

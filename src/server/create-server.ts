@@ -21,7 +21,12 @@ export interface CreateServerOptions {
 }
 
 export function createWorkspaceMcpServer(workspace: Workspace, options: CreateServerOptions = {}): McpServer {
-  const server = new McpServer({ name: 'localbridge', version: '0.1.0' });
+  // Every request receives a fresh server with a fixed, scope-filtered tool
+  // catalogue. We do not support live tool-list mutations or notifications.
+  const server = new McpServer(
+    { name: 'localbridge', version: '0.1.0' },
+    { capabilities: { tools: { listChanged: false } } },
+  );
   if (options.auditLog) attachToolAudit(server, options.auditLog);
   registerWorkspaceReadTools(server, workspace);
   if (!options.readOnly && options.allowMutations === true) {
