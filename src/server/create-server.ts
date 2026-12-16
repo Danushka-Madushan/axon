@@ -1,0 +1,51 @@
+import { McpServer } from '@modelcontextprotocol/server';
+import type { AuditLog } from '../core/audit.js';
+import { attachToolAudit } from '../core/audit.js';
+import type { ApprovalProvider } from '../core/approval.js';
+import { ApprovalService } from '../core/approval.js';
+import { UndoJournal } from '../core/journal.js';
+import type { Workspace } from '../core/workspace.js';
+import { registerWorkspaceMutationTools, registerWorkspaceReadTools } from '../tools/register.js';
+import { registerWorkspaceCommandTools } from '../tools/register.js';
+
+export interface CreateServerOptions {
+  readonly readOnly?: boolean;
+  readonly allowMutations?: boolean;
+  readonly allowExec?: boolean;
+  readonly commandAllowlist?: readonly string[];
+  readonly commandDenylist?: readonly string[];
+  readonly commandTimeoutMs?: number;
+  readonly approvalProvider?: ApprovalProvider;
+  readonly stateDirectory?: string;
+  readonly auditLog?: AuditLog;
+}
+
+export function createWorkspaceMcpServer(workspace: Workspace, options: CreateServerOptions = {}): McpServer {
+  const server = new McpServer({ name: 'localbridge', version: '0.1.0' });
+  if (options.auditLog) attachToolAudit(server, options.auditLog);
+  registerWorkspaceReadTools(server, workspace);
+  if (!options.readOnly && options.allowMutations === true) {
+    registerWorkspaceMutationTools(server, {
+      workspace,
+      approval: new ApprovalService({
+        readOnly: false,
+        ...(options.approvalProvider ? { provider: options.approvalProvider } : {}),
+      }),
+      journal: new UndoJournal(workspace.root, options.stateDirectory),
+    });
+  }
+  if (options.allowExec) {
+    registerWorkspaceCommandTools(server, {
+      workspace,
+      approval: new ApprovalService({
+        readOnly: false,
+        ...(options.approvalProvider ? { provider: options.approvalProvider } : {}),
+      }),
+      enabled: true,
+      allowlist: options.commandAllowlist ?? [],
+      denylist: options.commandDenylist ?? [],
+      maximumTimeoutMs: options.commandTimeoutMs ?? 30_000,
+    });
+  }
+  return server;
+}

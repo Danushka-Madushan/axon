@@ -1,0 +1,49 @@
+{
+  "name": "localbridge-mcp",
+  "version": "0.1.0",
+  "description": "A local-first MCP server for securely exposing a selected development workspace to remote AI clients.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "./dist/index.js",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "bin": {
+    "localbridge": "./dist/main.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    ".env.example"
+  ],
+  "scripts": {
+    "dev": "tsx src/main.ts",
+    "start": "node dist/main.js",
+    "prepack": "npm run build",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "oxlint src tests",
+    "test": "tsx --test tests/auth/token-store.test.ts tests/auth/oauth-server.test.ts tests/server/http.test.ts tests/config/parse.test.ts tests/core/audit.test.ts tests/core/workspace.test.ts tests/tools/inspection.test.ts tests/tools/git.test.ts tests/tools/mutations.test.ts tests/tools/commands.test.ts",
+    "test:watch": "tsx --test --watch tests/auth/token-store.test.ts tests/auth/oauth-server.test.ts tests/server/http.test.ts tests/config/parse.test.ts tests/core/audit.test.ts tests/core/workspace.test.ts tests/tools/inspection.test.ts tests/tools/git.test.ts tests/tools/mutations.test.ts tests/tools/commands.test.ts",
+    "check": "npm run typecheck && npm run lint && npm test"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.13",
+    "@modelcontextprotocol/hono": "2.0.2",
+    "@modelcontextprotocol/server": "2.5.0",
+    "dotenv": "18.0.10",
+    "hono": "4.13.27",
+    "ipaddr.js": "2.5.0",
+    "safe-regex2": "5.1.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "oxlint": "1.98.0",
+    "tsx": "4.23.16",
+    "typescript": "7.0.2"
+  }
+}
