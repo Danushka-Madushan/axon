@@ -15,13 +15,34 @@
   "type": "commonjs",
   "files": [
     "dist/**",
+    "media/**",
     "README.md",
     "package.json"
   ],
   "activationEvents": [
-    "onStartupFinished"
+    "onStartupFinished",
+    "onView:localbridge.sidebar"
   ],
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "localbridge",
+          "title": "LocalBridge",
+          "icon": "media/localbridge.svg"
+        }
+      ]
+    },
+    "views": {
+      "localbridge": [
+        {
+          "type": "webview",
+          "id": "localbridge.sidebar",
+          "name": "Control Center",
+          "icon": "media/localbridge.svg"
+        }
+      ]
+    },
     "commands": [
       {
         "command": "localbridge.start",
@@ -115,7 +136,7 @@
   "scripts": {
     "compile": "tsc -p . && esbuild out/extension.js --bundle --platform=node --format=cjs --external:vscode --outfile=dist/extension.js --sourcemap",
     "watch": "tsc -p . --watch",
-    "vscode:prepublish": "npm run compile"
+    "vscode:prepublish": "npm --prefix .. run build && npm run compile"
   },
   "devDependencies": {
     "localbridge-mcp": "file:..",

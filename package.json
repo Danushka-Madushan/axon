@@ -25,11 +25,11 @@
     "start": "node dist/main.js",
     "prepack": "npm run build",
     "build": "tsc -p tsconfig.build.json",
-    "build:vscode": "npm --prefix vscode-extension run compile",
+    "build:vscode": "npm run build && npm --prefix vscode-extension run compile",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "lint": "oxlint src tests",
-    "test": "tsx --test tests/auth/token-store.test.ts tests/auth/oauth-server.test.ts tests/server/http.test.ts tests/config/parse.test.ts tests/core/approval.test.ts tests/core/audit.test.ts tests/core/workspace.test.ts tests/core/project-context.test.ts tests/tools/inspection.test.ts tests/tools/git.test.ts tests/tools/mutations.test.ts tests/tools/commands.test.ts tests/tools/processes.test.ts",
-    "test:watch": "tsx --test --watch tests/auth/token-store.test.ts tests/auth/oauth-server.test.ts tests/server/http.test.ts tests/config/parse.test.ts tests/core/approval.test.ts tests/core/audit.test.ts tests/core/workspace.test.ts tests/core/project-context.test.ts tests/tools/inspection.test.ts tests/tools/git.test.ts tests/tools/mutations.test.ts tests/tools/commands.test.ts tests/tools/processes.test.ts",
+    "lint": "oxlint src tests vscode-extension/src vscode-extension/tests vscode-extension/media/sidebar.js",
+    "test": "tsx --test tests/auth/token-store.test.ts tests/auth/oauth-server.test.ts tests/server/http.test.ts tests/config/parse.test.ts tests/core/approval.test.ts tests/core/audit.test.ts tests/core/workspace.test.ts tests/core/project-context.test.ts tests/tools/inspection.test.ts tests/tools/git.test.ts tests/tools/mutations.test.ts tests/tools/commands.test.ts tests/tools/processes.test.ts vscode-extension/tests/approval-provider.test.ts",
+    "test:watch": "tsx --test --watch tests/auth/token-store.test.ts tests/auth/oauth-server.test.ts tests/server/http.test.ts tests/config/parse.test.ts tests/core/approval.test.ts tests/core/audit.test.ts tests/core/workspace.test.ts tests/core/project-context.test.ts tests/tools/inspection.test.ts tests/tools/git.test.ts tests/tools/mutations.test.ts tests/tools/commands.test.ts tests/tools/processes.test.ts vscode-extension/tests/approval-provider.test.ts",
     "check": "npm run typecheck && npm run lint && npm test"
   },
   "dependencies": {
