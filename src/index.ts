@@ -35,6 +35,7 @@ export {
 export { runWorkspaceCommand, runWorkspaceTests } from './tools/commands.js';
 export { ProcessManager } from './tools/processes.js';
 export { ProjectContextStore } from './core/project-context.js';
+export { migrateStateDirectory } from './core/state-directory.js';
 export {
   getSafeEnvironment,
   getWorkspaceInfo,

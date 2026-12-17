@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { ApprovalProvider, ApprovalRequest } from 'localbridge-mcp';
+import type { ApprovalProvider, ApprovalRequest } from 'mcp-io';
 
 export interface PendingApprovalSnapshot {
   readonly id: string;
@@ -14,7 +14,7 @@ interface PendingApproval extends PendingApprovalSnapshot {
 }
 
 /**
- * Queues owner decisions for the LocalBridge sidebar. A request is approved
+ * Queues owner decisions for the MCP-IO sidebar. A request is approved
  * only once, expires automatically, and is denied when the extension stops.
  */
 export class ExtensionApprovalProvider implements ApprovalProvider {

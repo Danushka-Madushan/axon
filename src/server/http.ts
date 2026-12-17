@@ -73,7 +73,7 @@ function renderApprovalPage(broker: LocalApprovalBroker): Response {
     return `<article><h2>${escapeHtml(item.request.action)}</h2><p>${escapeHtml(item.request.summary)}</p>${warning}<p>Paths:</p><ul>${paths || '<li>(none)</li>'}</ul><p>${item.request.undoable ? 'An undo snapshot is available.' : 'No undo snapshot is available.'}</p><form method="post" action="/__local/approvals/${encodeURIComponent(item.id)}"><input type="hidden" name="csrf" value="${csrf}"><button class="approve" name="decision" value="approve">Approve this request</button><button class="deny" name="decision" value="deny">Deny</button></form></article>`;
   }).join('');
   const content = cards || '<p class="empty">There are no pending approvals.</p>';
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="5"><title>LocalBridge approvals</title><style>body{font:16px system-ui,sans-serif;max-width:760px;margin:3rem auto;padding:0 1rem;background:#f6f7f9;color:#20242a}h1{font-size:1.6rem}article{background:#fff;border:1px solid #d8dde4;border-radius:12px;padding:1.25rem;margin:1rem 0}p{line-height:1.5}.warning{color:#8a2d1b;font-weight:600}button{border:0;border-radius:8px;padding:.7rem 1rem;margin-right:.5rem;font-weight:600;cursor:pointer}.approve{background:#155eef;color:white}.deny{background:#e8ebef;color:#252a31}.empty{padding:1rem;background:#fff;border:1px solid #d8dde4;border-radius:12px}</style></head><body><h1>LocalBridge owner approval</h1><p>Review each request carefully. Only approve access or changes you recognize. This page is available from this computer only.</p>${content}</body></html>`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="5"><title>MCP-IO approvals</title><style>body{font:16px system-ui,sans-serif;max-width:760px;margin:3rem auto;padding:0 1rem;background:#f6f7f9;color:#20242a}h1{font-size:1.6rem}article{background:#fff;border:1px solid #d8dde4;border-radius:12px;padding:1.25rem;margin:1rem 0}p{line-height:1.5}.warning{color:#8a2d1b;font-weight:600}button{border:0;border-radius:8px;padding:.7rem 1rem;margin-right:.5rem;font-weight:600;cursor:pointer}.approve{background:#155eef;color:white}.deny{background:#e8ebef;color:#252a31}.empty{padding:1rem;background:#fff;border:1px solid #d8dde4;border-radius:12px}</style></head><body><h1>MCP-IO owner approval</h1><p>Review each request carefully. Only approve access or changes you recognize. This page is available from this computer only.</p>${content}</body></html>`;
   return new Response(html, {
     status: 200,
     headers: {
@@ -146,7 +146,7 @@ function validateForwardedHeaders(request: Request, publicHostname: string): Res
 export function createHttpApp(options: CreateHttpAppOptions): HttpAppResult {
   const { issuer, resourceUrl } = resolvePublicUrls(options.config.publicUrl);
   const publicHostname = issuer.hostname;
-  const stateRoot = options.stateDirectory ?? join(homedir(), '.localbridge');
+  const stateRoot = options.stateDirectory ?? join(homedir(), '.mcp-io');
   const tokenStore = options.tokenStore ?? new OAuthTokenStore(
     join(stateRoot, 'oauth'),
   );
@@ -219,7 +219,7 @@ export function createHttpApp(options: CreateHttpAppOptions): HttpAppResult {
     legacy: 'stateless',
     onerror: (error) => {
       // Logs stay on the local process stream and never enter MCP responses.
-      process.stderr.write(`[LocalBridge MCP] ${error.message}\n`);
+      process.stderr.write(`[MCP-IO MCP] ${error.message}\n`);
     },
   });
 

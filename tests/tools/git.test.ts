@@ -25,7 +25,7 @@ describe('read-only Git tools', () => {
   }
 
   beforeEach(async () => {
-    temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-git-'));
+    temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-git-'));
     repositoryRoot = join(temporaryRoot, 'repository');
     workspaceRoot = join(repositoryRoot, 'nested-project');
     await mkdir(join(workspaceRoot, 'src'), { recursive: true });
@@ -34,8 +34,8 @@ describe('read-only Git tools', () => {
     await writeFile(join(repositoryRoot, 'outside-workspace.txt'), 'outside initial\n', 'utf8');
 
     git('init', '--quiet');
-    git('config', 'user.name', 'LocalBridge Test');
-    git('config', 'user.email', 'localbridge-test@example.invalid');
+    git('config', 'user.name', 'MCP-IO Test');
+    git('config', 'user.email', 'mcp-io-test@example.invalid');
     git('config', 'core.autocrlf', 'false');
     git('add', '--all');
     git('commit', '--quiet', '-m', 'initial commit');

@@ -8,7 +8,7 @@ import { AuditLog, attachToolAudit, auditPathsFromInput } from '../../src/core/a
 
 describe('external audit log', () => {
   it('records bounded audit events without storing bearer tokens or file contents', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-audit-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-audit-'));
     try {
       const audit = new AuditLog(temporaryRoot);
       await audit.record({
@@ -35,7 +35,7 @@ describe('external audit log', () => {
   });
 
   it('serializes concurrent records into complete JSON lines', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-audit-queue-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-audit-queue-'));
     try {
       const audit = new AuditLog(temporaryRoot);
       await Promise.all(Array.from({ length: 40 }, (_, index) => audit.record({
@@ -52,7 +52,7 @@ describe('external audit log', () => {
   });
 
   it('rejects an audit log path that is a symbolic link', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-audit-link-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-audit-link-'));
     const auditDirectory = join(temporaryRoot, 'state');
     const targetDirectory = join(temporaryRoot, 'outside-state');
     try {
@@ -79,7 +79,7 @@ describe('external audit log', () => {
   });
 
   it('wraps MCP tool handlers and records outcomes and command exit codes without arguments', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-audit-tools-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-audit-tools-'));
     try {
       const audit = new AuditLog(temporaryRoot);
       let registered: ((...args: unknown[]) => Promise<unknown>) | undefined;

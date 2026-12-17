@@ -31,7 +31,7 @@ export function createWorkspaceMcpServer(workspace: Workspace, options: CreateSe
   // Every request receives a fresh server with a fixed, scope-filtered tool
   // catalogue. We do not support live tool-list mutations or notifications.
   const server = new McpServer(
-    { name: 'localbridge', version: '0.1.0' },
+    { name: 'mcp-io', version: '0.1.0' },
     { capabilities: { tools: { listChanged: false } } },
   );
   if (options.auditLog) attachToolAudit(server, options.auditLog);

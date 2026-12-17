@@ -4,13 +4,14 @@ import {
   createWorkspace,
   parseConfig,
   startHttpServer,
-} from 'localbridge-mcp';
-import type { HttpAppResult } from 'localbridge-mcp';
+} from 'mcp-io';
+import type { HttpAppResult } from 'mcp-io';
 import { ExtensionApprovalProvider } from './approval-provider.js';
 import { registerVscodeEditorTools } from './editor-tools.js';
+import { migrateLegacyExtensionSettings, migrateLegacyExtensionStorage } from './migrations.js';
 import {
   getSidebarViewId,
-  LocalBridgeSidebarProvider,
+  McpIoSidebarProvider,
   type SidebarSettings,
   type SidebarState,
 } from './sidebar-provider.js';
@@ -35,10 +36,10 @@ interface RunningServer {
 let running: RunningServer | undefined;
 let startPromise: Promise<void> | undefined;
 let starting = false;
-let sidebar: LocalBridgeSidebarProvider | undefined;
+let sidebar: McpIoSidebarProvider | undefined;
 
 function readSidebarSettings(): SidebarSettings {
-  const settings = vscode.workspace.getConfiguration('localbridge');
+  const settings = vscode.workspace.getConfiguration('mcp-io');
   const allowedCommands = settings.get<string[]>(
     'allowedCommands',
     (process.env['ALLOWED_COMMANDS'] ?? DEFAULT_ALLOWED_COMMANDS.join(',')).split(',').map((value) => value.trim()).filter(Boolean),
@@ -86,9 +87,9 @@ function readAppConfig(root: string) {
 async function selectWorkspaceRoot(context: vscode.ExtensionContext): Promise<string | undefined> {
   const folders = vscode.workspace.workspaceFolders ?? [];
   if (folders.length === 0) {
-    throw new Error('Open a workspace folder before starting LocalBridge.');
+    throw new Error('Open a workspace folder before starting MCP-IO.');
   }
-  const lastWorkspace = context.workspaceState.get<string>('localbridge.lastWorkspace');
+  const lastWorkspace = context.workspaceState.get<string>('mcp-io.lastWorkspace');
   if (folders.length === 1) return folders[0]?.uri.fsPath;
 
   const items: Array<vscode.QuickPickItem & { folder: vscode.WorkspaceFolder }> = folders
@@ -100,12 +101,12 @@ async function selectWorkspaceRoot(context: vscode.ExtensionContext): Promise<st
     }))
     .sort((left, right) => Number(right.folder.uri.fsPath === lastWorkspace) - Number(left.folder.uri.fsPath === lastWorkspace));
   const selected = await vscode.window.showQuickPick(items, {
-    placeHolder: 'Choose the workspace folder to expose through LocalBridge',
+    placeHolder: 'Choose the workspace folder to expose through MCP-IO',
   });
   return selected?.folder.uri.fsPath;
 }
 
-async function startLocalBridge(context: vscode.ExtensionContext): Promise<void> {
+async function startMcpIo(context: vscode.ExtensionContext): Promise<void> {
   if (running) return;
   if (startPromise) return startPromise;
 
@@ -142,7 +143,7 @@ async function startLocalBridge(context: vscode.ExtensionContext): Promise<void>
         publicUrl: config.publicUrl ?? settings.publicUrl,
         settingsSignature: settingsSignature(settings),
       };
-      await context.workspaceState.update('localbridge.lastWorkspace', workspace.root);
+      await context.workspaceState.update('mcp-io.lastWorkspace', workspace.root);
     } catch (error) {
       approvalProvider.close();
       await http.close();
@@ -157,7 +158,7 @@ async function startLocalBridge(context: vscode.ExtensionContext): Promise<void>
   return startPromise;
 }
 
-async function stopLocalBridge(): Promise<void> {
+async function stopMcpIo(): Promise<void> {
   const current = running;
   if (!current) return;
   running = undefined;
@@ -180,7 +181,7 @@ function getSidebarState(context: vscode.ExtensionContext): SidebarState {
     ? `${activePublicUrl.replace(/\/$/, '')}/mcp`
     : null;
   const folders = vscode.workspace.workspaceFolders ?? [];
-  const lastWorkspace = context.workspaceState.get<string>('localbridge.lastWorkspace');
+  const lastWorkspace = context.workspaceState.get<string>('mcp-io.lastWorkspace');
   const previouslySelectedOpenFolder = folders.find((folder) => folder.uri.fsPath === lastWorkspace)?.uri.fsPath;
   const workspace = current?.root
     ?? previouslySelectedOpenFolder
@@ -229,7 +230,7 @@ async function saveSidebarSettings(next: SidebarSettings): Promise<void> {
 
   const allowedCommands = parseCommandList(next.allowedCommands, 'Allowed commands');
   const deniedCommands = parseCommandList(next.deniedCommands, 'Denied commands');
-  const configuration = vscode.workspace.getConfiguration('localbridge');
+  const configuration = vscode.workspace.getConfiguration('mcp-io');
   const settingKeys = [
     'port', 'publicUrl', 'readOnly', 'enableExec', 'allowMutationsWithReadScope',
     'commandTimeoutMs', 'allowedCommands', 'deniedCommands',
@@ -256,11 +257,17 @@ async function saveSidebarSettings(next: SidebarSettings): Promise<void> {
   ]);
 }
 
-export function activate(context: vscode.ExtensionContext): void {
-  sidebar = new LocalBridgeSidebarProvider(context.extensionUri, {
+export async function activate(context: vscode.ExtensionContext): Promise<void> {
+  await migrateLegacyExtensionStorage(context);
+  const migratedSettings = await migrateLegacyExtensionSettings(context);
+  if (migratedSettings > 0) {
+    void vscode.window.showInformationMessage(`MCP-IO migrated ${migratedSettings} setting(s) from the previous extension configuration.`);
+  }
+
+  sidebar = new McpIoSidebarProvider(context.extensionUri, {
     getState: () => getSidebarState(context),
-    start: () => startLocalBridge(context),
-    stop: () => stopLocalBridge(),
+    start: () => startMcpIo(context),
+    stop: () => stopMcpIo(),
     saveSettings: saveSidebarSettings,
     resolveApproval: (id, approved) => running?.approvalProvider.resolve(id, approved) ?? false,
   });
@@ -270,30 +277,30 @@ export function activate(context: vscode.ExtensionContext): void {
       webviewOptions: { retainContextWhenHidden: true },
     }),
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration('localbridge')) void sidebar?.refresh();
+      if (event.affectsConfiguration('mcp-io')) void sidebar?.refresh();
     }),
-    vscode.commands.registerCommand('localbridge.start', async () => {
+    vscode.commands.registerCommand('mcp-io.start', async () => {
       sidebar?.reveal();
       try {
-        await startLocalBridge(context);
+        await startMcpIo(context);
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Unknown startup error.';
-        void vscode.window.showErrorMessage(`LocalBridge could not start: ${message}`);
+        void vscode.window.showErrorMessage(`MCP-IO could not start: ${message}`);
       }
     }),
-    vscode.commands.registerCommand('localbridge.stop', async () => {
+    vscode.commands.registerCommand('mcp-io.stop', async () => {
       try {
-        await stopLocalBridge();
+        await stopMcpIo();
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Unknown shutdown error.';
-        void vscode.window.showErrorMessage(`LocalBridge shutdown warning: ${message}`);
+        void vscode.window.showErrorMessage(`MCP-IO shutdown warning: ${message}`);
       }
     }),
-    vscode.commands.registerCommand('localbridge.status', () => {
+    vscode.commands.registerCommand('mcp-io.status', () => {
       sidebar?.reveal();
       const message = running
-        ? `LocalBridge is running for ${running.root} on port ${running.port}.`
-        : starting ? 'LocalBridge is starting.' : 'LocalBridge is stopped.';
+        ? `MCP-IO is running for ${running.root} on port ${running.port}.`
+        : starting ? 'MCP-IO is starting.' : 'MCP-IO is stopped.';
       void vscode.window.showInformationMessage(message);
     }),
   );
@@ -302,6 +309,6 @@ export function activate(context: vscode.ExtensionContext): void {
 
 export async function deactivate(): Promise<void> {
   await startPromise?.catch(() => undefined);
-  await stopLocalBridge().catch(() => undefined);
+  await stopMcpIo().catch(() => undefined);
   sidebar = undefined;
 }

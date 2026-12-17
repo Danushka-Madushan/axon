@@ -5,7 +5,7 @@ import {
   resolveWorkspacePath,
   type EditorToolRegistrar,
   type Workspace,
-} from 'localbridge-mcp';
+} from 'mcp-io';
 
 const MAX_SYMBOLS = 1_000;
 const MAX_LOCATIONS = 200;

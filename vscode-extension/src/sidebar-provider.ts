@@ -41,9 +41,9 @@ interface WebviewMessage {
   readonly settings?: unknown;
 }
 
-const VIEW_ID = 'localbridge.sidebar';
+const VIEW_ID = 'mcp-io.sidebar';
 
-export class LocalBridgeSidebarProvider implements vscode.WebviewViewProvider {
+export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
   private view: vscode.WebviewView | undefined;
 
   public constructor(
@@ -78,7 +78,7 @@ export class LocalBridgeSidebarProvider implements vscode.WebviewViewProvider {
       this.view.show(true);
       return;
     }
-    void vscode.commands.executeCommand('workbench.view.extension.localbridge');
+    void vscode.commands.executeCommand('workbench.view.extension.mcp-io');
   }
 
   private async handleMessage(message: WebviewMessage): Promise<void> {
@@ -97,7 +97,7 @@ export class LocalBridgeSidebarProvider implements vscode.WebviewViewProvider {
           else if (message.action === 'openSettings') {
             await vscode.commands.executeCommand(
               'workbench.action.openSettings',
-              '@ext:localbridge.localbridge-vscode',
+              '@ext:mcp-io.mcp-io-vscode',
             );
           }
           break;
@@ -114,7 +114,7 @@ export class LocalBridgeSidebarProvider implements vscode.WebviewViewProvider {
             return;
           }
           await this.actions.saveSettings(message.settings);
-          this.sendNotice('Settings saved. Restart LocalBridge to apply changes to a running server.');
+          this.sendNotice('Settings saved. Restart MCP-IO to apply changes to a running server.');
           break;
         default:
           return;
@@ -165,11 +165,11 @@ export class LocalBridgeSidebarProvider implements vscode.WebviewViewProvider {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="${csp}">
   <link rel="stylesheet" href="${styleUri}">
-  <title>LocalBridge</title>
+  <title>MCP-IO</title>
 </head>
 <body>
-  <header class="brand"><h1>LocalBridge</h1><span class="muted tiny">MCP CONTROL CENTER</span></header>
-  <nav class="tabs" aria-label="LocalBridge sections">
+  <header class="brand"><h1>MCP-IO</h1><span class="muted tiny">MCP CONTROL CENTER</span></header>
+  <nav class="tabs" aria-label="MCP-IO sections">
     <button class="tab active" data-tab="overview">Overview</button>
     <button class="tab" data-tab="connections">Connections</button>
     <button class="tab" data-tab="approvals">Approvals <span id="approval-count"></span></button>
@@ -185,7 +185,7 @@ export class LocalBridgeSidebarProvider implements vscode.WebviewViewProvider {
         <button id="start-button" data-action="start">Start server</button>
         <button id="stop-button" class="secondary" data-action="stop" disabled>Stop server</button>
       </div>
-      <div id="restart-notice" class="warning" hidden>Settings have changed. Restart LocalBridge to apply them.</div>
+      <div id="restart-notice" class="warning" hidden>Settings have changed. Restart MCP-IO to apply them.</div>
     </div>
     <div class="card">
       <div class="card-head"><strong>LOCAL MCP ENDPOINT</strong></div>
@@ -210,7 +210,7 @@ export class LocalBridgeSidebarProvider implements vscode.WebviewViewProvider {
     </div>
     <div class="section-title">Tunnel forwarding</div>
     <div class="card">
-      <p class="tiny">Your Cloudflare Tunnel or ngrok process must forward its HTTPS origin to the local endpoint below. LocalBridge does not start or manage the tunnel.</p>
+      <p class="tiny">Your Cloudflare Tunnel or ngrok process must forward its HTTPS origin to the local endpoint below. MCP-IO does not start or manage the tunnel.</p>
       <div id="tunnel-target" class="endpoint">http://127.0.0.1:3000</div>
       <div class="actions"><button class="secondary" data-action="copyLocal">Copy local target</button><button class="secondary" data-action="openSettings">Open VS Code settings</button></div>
     </div>
@@ -220,7 +220,7 @@ export class LocalBridgeSidebarProvider implements vscode.WebviewViewProvider {
   <section class="page" data-page="approvals">
     <div class="section-title">Waiting for your decision</div>
     <div id="approvals-list"></div>
-    <div class="footer">Each approval applies to one exact operation. Requests expire automatically and are denied when LocalBridge stops.</div>
+    <div class="footer">Each approval applies to one exact operation. Requests expire automatically and are denied when MCP-IO stops.</div>
   </section>
 
   <section class="page" data-page="settings">
@@ -239,7 +239,7 @@ export class LocalBridgeSidebarProvider implements vscode.WebviewViewProvider {
     <div class="warning">Command execution runs with your Windows/macOS/Linux user privileges. It is not an operating-system sandbox. Keep it disabled unless you need it.</div>
     <div class="footer">Changes are saved to VS Code User settings. A running server keeps its startup configuration until it is restarted.</div>
   </section>
-  <footer class="footer">LocalBridge runs locally. Remote clients cannot approve their own requests.</footer>
+  <footer class="footer">MCP-IO runs locally. Remote clients cannot approve their own requests.</footer>
 
   <script defer src="${scriptUri}"></script>
 </body>

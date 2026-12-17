@@ -1,9 +1,9 @@
 {
-  "name": "localbridge-vscode",
-  "displayName": "LocalBridge",
-  "description": "Run the LocalBridge MCP server inside VS Code with editor and language-service tools.",
+  "name": "mcp-io-vscode",
+  "displayName": "MCP-IO",
+  "description": "Run the MCP-IO server inside VS Code with an integrated control center and editor tools.",
   "version": "0.1.0",
-  "publisher": "localbridge",
+  "publisher": "mcp-io",
   "license": "UNLICENSED",
   "engines": {
     "vscode": "^1.125.0"
@@ -26,67 +26,67 @@
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "localbridge",
-          "title": "LocalBridge",
-          "icon": "media/localbridge.svg"
+          "id": "mcp-io",
+          "title": "MCP-IO",
+          "icon": "media/mcp-io.svg"
         }
       ]
     },
     "views": {
-      "localbridge": [
+      "mcp-io": [
         {
           "type": "webview",
-          "id": "localbridge.sidebar",
+          "id": "mcp-io.sidebar",
           "name": "Control Center",
-          "icon": "media/localbridge.svg"
+          "icon": "media/mcp-io.svg"
         }
       ]
     },
     "commands": [
       {
-        "command": "localbridge.start",
-        "title": "LocalBridge: Start MCP Server"
+        "command": "mcp-io.start",
+        "title": "MCP-IO: Start Server"
       },
       {
-        "command": "localbridge.stop",
-        "title": "LocalBridge: Stop MCP Server"
+        "command": "mcp-io.stop",
+        "title": "MCP-IO: Stop Server"
       },
       {
-        "command": "localbridge.status",
-        "title": "LocalBridge: Show Server Status"
+        "command": "mcp-io.status",
+        "title": "MCP-IO: Show Server Status"
       }
     ],
     "configuration": {
-      "title": "LocalBridge",
+      "title": "MCP-IO",
       "properties": {
-        "localbridge.port": {
+        "mcp-io.port": {
           "type": "integer",
           "default": 3000,
           "minimum": 1,
           "maximum": 65535,
-          "description": "Loopback port for the LocalBridge MCP HTTP server. Your HTTPS tunnel must forward to this port."
+          "description": "Loopback port for the MCP-IO HTTP server. Your HTTPS tunnel must forward to this port."
         },
-        "localbridge.publicUrl": {
+        "mcp-io.publicUrl": {
           "type": "string",
           "default": "",
-          "description": "Stable public HTTPS origin used by OAuth, for example https://localbridge.example.com. The tunnel itself is configured separately."
+          "description": "Stable public HTTPS origin used for OAuth. The tunnel itself is configured separately."
         },
-        "localbridge.readOnly": {
+        "mcp-io.readOnly": {
           "type": "boolean",
           "default": false,
           "description": "Disable all file mutations and execution tools."
         },
-        "localbridge.enableExec": {
+        "mcp-io.enableExec": {
           "type": "boolean",
           "default": false,
           "description": "Enable command and managed-process tools. These execute as the VS Code user and are not an operating-system sandbox."
         },
-        "localbridge.allowMutationsWithReadScope": {
+        "mcp-io.allowMutationsWithReadScope": {
           "type": "boolean",
           "default": false,
           "description": "Expose file mutation tools to clients that request only workspace:read. Every mutation still requires local owner approval."
         },
-        "localbridge.allowedCommands": {
+        "mcp-io.allowedCommands": {
           "type": "array",
           "items": {
             "type": "string"
@@ -101,7 +101,7 @@
           ],
           "description": "Executable names permitted when command execution is enabled."
         },
-        "localbridge.deniedCommands": {
+        "mcp-io.deniedCommands": {
           "type": "array",
           "items": {
             "type": "string"
@@ -120,9 +120,9 @@
             "zsh",
             "zsh.exe"
           ],
-          "description": "Additional executable names denied by LocalBridge."
+          "description": "Additional executable names denied by MCP-IO."
         },
-        "localbridge.commandTimeoutMs": {
+        "mcp-io.commandTimeoutMs": {
           "type": "integer",
           "default": 30000,
           "minimum": 1000,
@@ -138,7 +138,7 @@
     "vscode:prepublish": "npm --prefix .. run build && npm run compile"
   },
   "devDependencies": {
-    "localbridge-mcp": "file:..",
+    "mcp-io": "file:..",
     "zod": "4.6.7",
     "@types/node": "24.19.5",
     "@types/vscode": "1.150.0",

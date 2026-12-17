@@ -180,7 +180,7 @@ export class ProjectContextStore {
   }
 
   private assertOpen(): void {
-    if (this.closed) throw new Error('The LocalBridge project-context service is shutting down and cannot accept updates.');
+    if (this.closed) throw new Error('The MCP-IO project-context service is shutting down and cannot accept updates.');
   }
 
   private toOutput(value: PersistedProjectContext): ProjectContextOutput {
@@ -242,7 +242,7 @@ export class ProjectContextStore {
       raw = decodePersistedContext(await handle.readFile());
     } catch (error) {
       if (error instanceof Error && /changed while opening|NUL bytes|UTF-16/i.test(error.message)) throw error;
-      throw new Error('Could not read the saved project context. Check the LocalBridge state directory permissions.');
+      throw new Error('Could not read the saved project context. Check the MCP-IO state directory permissions.');
     } finally {
       await handle?.close().catch(() => undefined);
     }

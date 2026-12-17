@@ -84,7 +84,7 @@ export class OAuthTokenStore implements OAuthTokenVerifier {
   private document: TokenDocument | undefined;
   private queue: Promise<void> = Promise.resolve();
 
-  public constructor(stateDirectory = join(homedir(), '.localbridge', 'oauth')) {
+  public constructor(stateDirectory = join(homedir(), '.mcp-io', 'oauth')) {
     this.directory = stateDirectory;
     this.filePath = join(stateDirectory, 'tokens.json');
   }
@@ -93,7 +93,7 @@ export class OAuthTokenStore implements OAuthTokenVerifier {
     return this.serialized(async () => {
       const document = await this.load();
       if (document.clients.length >= maxRegisteredClients) {
-        throw new Error('LocalBridge has reached its registered-client capacity.');
+        throw new Error('MCP-IO has reached its registered-client capacity.');
       }
       const client: RegisteredOAuthClient = {
         ...input,
@@ -148,7 +148,7 @@ export class OAuthTokenStore implements OAuthTokenVerifier {
 
       document.tokens = document.tokens.filter((item) => (item.refreshExpiresAt ?? item.expiresAt) > now);
       if (document.tokens.length >= maxStoredTokens) {
-        throw new Error('LocalBridge has reached its active token capacity. Revoke unused tokens and retry.');
+        throw new Error('MCP-IO has reached its active token capacity. Revoke unused tokens and retry.');
       }
       document.tokens.push(record);
       await this.save(document);

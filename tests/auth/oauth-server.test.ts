@@ -34,9 +34,9 @@ function pkce(): { verifier: string; challenge: string } {
   return { verifier, challenge };
 }
 
-describe('LocalBridge OAuth authorization server', () => {
+describe('MCP-IO OAuth authorization server', () => {
   it('requires the complete authorization request and denies unknown parameters', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-oauth-request-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-oauth-request-'));
     try {
       const app = createOAuthRouter({ config: createConfig(temporaryRoot), tokenStore: new OAuthTokenStore(temporaryRoot) });
       const response = await app.request('/authorize?client_id=x');
@@ -49,7 +49,7 @@ describe('LocalBridge OAuth authorization server', () => {
   });
 
   it('serves RFC 8414 authorization server metadata and RFC 9728 resource metadata', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-oauth-metadata-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-oauth-metadata-'));
     try {
       const app = createOAuthRouter({
         config: createConfig(temporaryRoot),
@@ -77,7 +77,7 @@ describe('LocalBridge OAuth authorization server', () => {
   });
 
   it('completes an approved PKCE authorization-code flow, refreshes and revokes tokens', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-oauth-flow-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-oauth-flow-'));
     const approvalRequests: ApprovalRequest[] = [];
     const approvalProvider: ApprovalProvider = {
       confirm: async (request) => {
@@ -187,7 +187,7 @@ describe('LocalBridge OAuth authorization server', () => {
   });
 
   it('rejects PKCE verifier mismatch and redirect URI mismatch', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-oauth-invalid-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-oauth-invalid-'));
     try {
       const store = new OAuthTokenStore(join(temporaryRoot, 'tokens'));
       const app = createOAuthRouter({
@@ -235,7 +235,7 @@ describe('LocalBridge OAuth authorization server', () => {
   });
 
   it('supports persisted Dynamic Client Registration as a public-client fallback', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-oauth-dcr-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-oauth-dcr-'));
     const stateDirectory = join(temporaryRoot, 'state');
     const redirectUri = 'http://127.0.0.1:8765/oauth/callback';
     try {
@@ -276,7 +276,7 @@ describe('LocalBridge OAuth authorization server', () => {
       assert.equal(client.application_type, 'native');
       assert.equal(client.token_endpoint_auth_method, 'none');
 
-      // A new token-store instance represents a LocalBridge process restart.
+      // A new token-store instance represents a MCP-IO process restart.
       const reloadedStore = new OAuthTokenStore(stateDirectory);
       const app = createOAuthRouter({
         config: createConfig(temporaryRoot),

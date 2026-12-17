@@ -122,7 +122,7 @@ export class AuditLog {
     await mkdir(directory, { recursive: true, mode: 0o700 });
     const info = await lstat(directory);
     if (!info.isDirectory() || info.isSymbolicLink()) {
-      throw new Error('The LocalBridge audit directory must be a real directory.');
+      throw new Error('The MCP-IO audit directory must be a real directory.');
     }
     if (process.platform !== 'win32') await chmod(directory, 0o700);
   }
@@ -136,7 +136,7 @@ export class AuditLog {
       throw error;
     }
     if (!info.isFile() || info.isSymbolicLink() || info.nlink > 1) {
-      throw new Error('The LocalBridge audit path is not a regular single-link file.');
+      throw new Error('The MCP-IO audit path is not a regular single-link file.');
     }
     if (info.size < MAX_AUDIT_BYTES) return;
 

@@ -400,7 +400,7 @@ function readOnlyRequestHeaders(headers: Record<string, string>): Record<string,
     if (seenNames.has(normalized)) throw new Error(`Duplicate HTTP header name: ${name}`);
     seenNames.add(normalized);
     if (['host', 'connection', 'content-length', 'transfer-encoding', 'upgrade', 'proxy-authorization', 'proxy-connection', 'keep-alive', 'te', 'trailer', 'expect'].includes(normalized)) {
-      throw new Error(`The ${name} header is controlled by LocalBridge and cannot be overridden.`);
+      throw new Error(`The ${name} header is controlled by MCP-IO and cannot be overridden.`);
     }
     if (/[\r\n\0]/.test(value)) throw new Error(`The ${name} header contains a forbidden control character.`);
     totalBytes += Buffer.byteLength(name) + Buffer.byteLength(value);
@@ -494,7 +494,7 @@ export class ProcessManager {
     });
 
     const active = [...this.processes.values()].filter((item) => item.status === 'running').length;
-    if (active >= MAX_ACTIVE_PROCESSES) throw new Error(`LocalBridge already manages the maximum of ${MAX_ACTIVE_PROCESSES} active processes.`);
+    if (active >= MAX_ACTIVE_PROCESSES) throw new Error(`MCP-IO already manages the maximum of ${MAX_ACTIVE_PROCESSES} active processes.`);
 
     const cwd = await resolveWorkspacePath(this.context.workspace, input.cwd, { operation: 'read', mustExist: true });
     const cwdInfo = await lstat(cwd);
@@ -508,7 +508,7 @@ export class ProcessManager {
       summary: `Start ${display} in ${input.cwd} as a managed process.`,
       paths: [input.cwd],
       undoable: false,
-      warning: 'The process runs as the LocalBridge operating-system user, inherits a scrubbed environment and can access resources available to that account. It is not an OS sandbox.',
+      warning: 'The process runs as the MCP-IO operating-system user, inherits a scrubbed environment and can access resources available to that account. It is not an OS sandbox.',
     }, fingerprint);
     grant.consume(fingerprint);
     this.assertOpen();
@@ -518,7 +518,7 @@ export class ProcessManager {
     // and inserting the new process, so the active-process cap is atomic in
     // the JavaScript event loop.
     const activeAfterApproval = [...this.processes.values()].filter((item) => item.status === 'running').length;
-    if (activeAfterApproval >= MAX_ACTIVE_PROCESSES) throw new Error(`LocalBridge already manages the maximum of ${MAX_ACTIVE_PROCESSES} active processes.`);
+    if (activeAfterApproval >= MAX_ACTIVE_PROCESSES) throw new Error(`MCP-IO already manages the maximum of ${MAX_ACTIVE_PROCESSES} active processes.`);
 
     this.pruneExited();
     if (this.processes.size >= MAX_RETAINED_PROCESSES) throw new Error('The managed-process history is full. Stop or wait for older processes to expire before starting another.');
@@ -712,17 +712,17 @@ export class ProcessManager {
     // Resolve localhost aliases to an IP literal before fetch so a modified
     // hosts file or DNS resolver cannot redirect a loopback request elsewhere.
     url.hostname = '127.0.0.1';
-    if (!url.port) throw new Error('The URL must specify an explicit port discovered from a LocalBridge-managed process.');
+    if (!url.port) throw new Error('The URL must specify an explicit port discovered from a MCP-IO-managed process.');
     const port = Number(url.port);
     if (!Number.isInteger(port) || port < 1 || port > 65_535 || port === this.context.serverPort) {
-      throw new Error('The requested port is invalid or belongs to LocalBridge itself.');
+      throw new Error('The requested port is invalid or belongs to MCP-IO itself.');
     }
     const servers = await this.listLocalServers();
     const approvedOwners = new Set(
       servers.servers.filter((server) => server.port === port).map((server) => server.processId),
     );
     if (approvedOwners.size === 0) {
-      throw new Error('The requested port was not detected as listening from a LocalBridge-managed process. Start the development server through LocalBridge first.');
+      throw new Error('The requested port was not detected as listening from a MCP-IO-managed process. Start the development server through MCP-IO first.');
     }
 
     const headers = readOnlyRequestHeaders(input.headers);
@@ -747,7 +747,7 @@ export class ProcessManager {
       summary: `Send ${input.method} request to managed local server ${url.toString()}.\nHeaders: ${approvalHeaders}\nBody: ${approvalBody}`,
       paths: [url.origin],
       undoable: false,
-      warning: 'This request is restricted to a port detected from a LocalBridge-managed process. Redirects are not followed.',
+      warning: 'This request is restricted to a port detected from a MCP-IO-managed process. Redirects are not followed.',
     }, fingerprint);
     grant.consume(fingerprint);
     this.assertOpen();
@@ -775,7 +775,7 @@ export class ProcessManager {
       });
       if (response.status >= 300 && response.status < 400) {
         await response.body?.cancel();
-        throw new Error('The local server returned a redirect. LocalBridge never follows redirects.');
+        throw new Error('The local server returned a redirect. MCP-IO never follows redirects.');
       }
       const responseBody = await readBoundedBody(response);
       const responseHeaders: Record<string, string> = {};
@@ -815,7 +815,7 @@ export class ProcessManager {
   }
 
   private assertOpen(): void {
-    if (this.closed) throw new Error('The LocalBridge managed-process service is shutting down and cannot accept more operations.');
+    if (this.closed) throw new Error('The MCP-IO managed-process service is shutting down and cannot accept more operations.');
   }
 
   private assertEnabled(): void {
@@ -834,7 +834,7 @@ export class ProcessManager {
 
   private getProcess(processId: string): ManagedProcess {
     const item = this.processes.get(processId);
-    if (!item) throw new Error('Managed process not found. Process IDs are local to this running LocalBridge instance and are cleared on restart.');
+    if (!item) throw new Error('Managed process not found. Process IDs are local to this running MCP-IO instance and are cleared on restart.');
     return item;
   }
 

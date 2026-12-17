@@ -39,9 +39,9 @@ async function readRpcPayload(response: Response): Promise<Record<string, unknow
   return payload as Record<string, unknown>;
 }
 
-describe('LocalBridge HTTP boundary', () => {
+describe('MCP-IO HTTP boundary', () => {
   it('serves owner approvals on loopback only and requires same-origin CSRF validation', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-http-approval-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-http-approval-'));
     const workspaceRoot = join(temporaryRoot, 'workspace');
     const approvalRequest: ApprovalRequest = {
       action: 'oauth_authorize',
@@ -110,7 +110,7 @@ describe('LocalBridge HTTP boundary', () => {
   });
 
   it('refuses to start without a stable HTTPS public URL', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'localbridge-http-config-'));
+    const root = await mkdtemp(join(tmpdir(), 'mcp-io-http-config-'));
     try {
       const workspace = await createWorkspace(root);
       assert.throws(() => createHttpApp({
@@ -123,7 +123,7 @@ describe('LocalBridge HTTP boundary', () => {
   });
 
   it('challenges unauthenticated MCP requests and advertises protected-resource metadata', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-http-auth-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-http-auth-'));
     try {
       const workspaceRoot = join(temporaryRoot, 'workspace');
       await mkdir(workspaceRoot);
@@ -151,7 +151,7 @@ describe('LocalBridge HTTP boundary', () => {
   });
 
   it('serves an authenticated modern stateless server/discover request', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-http-discover-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-http-discover-'));
     try {
       const workspaceRoot = join(temporaryRoot, 'workspace');
       await mkdir(workspaceRoot);
@@ -186,7 +186,7 @@ describe('LocalBridge HTTP boundary', () => {
           params: {
             _meta: {
               'io.modelcontextprotocol/protocolVersion': '2026-07-28',
-              'io.modelcontextprotocol/clientInfo': { name: 'localbridge-test', version: '1.0.0' },
+              'io.modelcontextprotocol/clientInfo': { name: 'mcp-io-test', version: '1.0.0' },
               'io.modelcontextprotocol/clientCapabilities': {},
             },
           },
@@ -209,7 +209,7 @@ describe('LocalBridge HTTP boundary', () => {
   });
 
   it('keeps the 2025 stateless initialize and tools/list fallback working', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-http-legacy-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-http-legacy-'));
     try {
       const workspaceRoot = join(temporaryRoot, 'workspace');
       await mkdir(workspaceRoot);
@@ -243,7 +243,7 @@ describe('LocalBridge HTTP boundary', () => {
           params: {
             protocolVersion: '2025-11-25',
             capabilities: {},
-            clientInfo: { name: 'localbridge-legacy-test', version: '1.0.0' },
+            clientInfo: { name: 'mcp-io-legacy-test', version: '1.0.0' },
           },
         }),
       });
@@ -269,7 +269,7 @@ describe('LocalBridge HTTP boundary', () => {
   });
 
   it('exposes mutation tools to read-scope clients when compatibility mode is enabled', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-http-read-scope-writes-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-http-read-scope-writes-'));
     try {
       const workspaceRoot = join(temporaryRoot, 'workspace');
       await mkdir(workspaceRoot);
@@ -345,7 +345,7 @@ describe('LocalBridge HTTP boundary', () => {
   });
 
   it('keeps read-only mode authoritative over read-scope mutation compatibility', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-http-read-only-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-http-read-only-'));
     try {
       const workspaceRoot = join(temporaryRoot, 'workspace');
       await mkdir(workspaceRoot);
@@ -404,7 +404,7 @@ describe('LocalBridge HTTP boundary', () => {
   });
 
   it('exposes command and managed-process tools only to exec-scope clients when execution is enabled', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-http-exec-tools-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-http-exec-tools-'));
     let http: ReturnType<typeof createHttpApp> | undefined;
     try {
       const workspaceRoot = join(temporaryRoot, 'workspace');
@@ -488,7 +488,7 @@ describe('LocalBridge HTTP boundary', () => {
       assert.equal(terminalCall.status, 200, await terminalCall.clone().text());
       const terminalPayload = await readRpcPayload(terminalCall);
       assert.ok('result' in terminalPayload);
-      assert.match(JSON.stringify(terminalPayload), /No LocalBridge-managed process output/);
+      assert.match(JSON.stringify(terminalPayload), /No MCP-IO-managed process output/);
     } finally {
       await http?.close();
       await rm(temporaryRoot, { recursive: true, force: true });
@@ -496,7 +496,7 @@ describe('LocalBridge HTTP boundary', () => {
   });
 
   it('registers VS Code tools only when an extension-host registrar is supplied', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-http-editor-tools-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-http-editor-tools-'));
     let http: ReturnType<typeof createHttpApp> | undefined;
     try {
       const workspaceRoot = join(temporaryRoot, 'workspace');
@@ -588,7 +588,7 @@ describe('LocalBridge HTTP boundary', () => {
   });
 
   it('rejects spoofed forwarded-host and downgraded forwarded-proto headers', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-http-forwarded-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-http-forwarded-'));
     try {
       const workspaceRoot = join(temporaryRoot, 'workspace');
       await mkdir(workspaceRoot);
@@ -622,7 +622,7 @@ describe('LocalBridge HTTP boundary', () => {
   });
 
   it('rejects unconfigured browser origins before the MCP handler', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-http-origin-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-http-origin-'));
     try {
       const workspaceRoot = join(temporaryRoot, 'workspace');
       await mkdir(workspaceRoot);
@@ -644,7 +644,7 @@ describe('LocalBridge HTTP boundary', () => {
   });
 
   it('answers browser preflight requests only for an exactly configured origin', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-http-cors-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-http-cors-'));
     try {
       const workspaceRoot = join(temporaryRoot, 'workspace');
       await mkdir(workspaceRoot);
@@ -671,7 +671,7 @@ describe('LocalBridge HTTP boundary', () => {
   });
 
   it('rejects a non-HTTPS standardized Forwarded header', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-http-forwarded-proto-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-http-forwarded-proto-'));
     try {
       const workspaceRoot = join(temporaryRoot, 'workspace');
       await mkdir(workspaceRoot);

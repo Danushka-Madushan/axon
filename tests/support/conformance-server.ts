@@ -1,6 +1,6 @@
 /**
  * Local-only, unauthenticated harness for the official MCP conformance suite.
- * This deliberately bypasses LocalBridge's OAuth boundary so protocol
+ * This deliberately bypasses MCP-IO's OAuth boundary so protocol
  * semantics can be tested independently. Never bind this fixture publicly.
  */
 import { serve } from '@hono/node-server';
@@ -9,15 +9,15 @@ import { createMcpHandler } from '@modelcontextprotocol/server';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createWorkspace } from '../src/core/workspace.js';
-import { createWorkspaceMcpServer } from '../src/server/create-server.js';
+import { createWorkspace } from '../../src/core/workspace.js';
+import { createWorkspaceMcpServer } from '../../src/server/create-server.js';
 
 const port = Number(process.env['CONFORMANCE_PORT'] ?? '3400');
 if (!Number.isInteger(port) || port < 1 || port > 65_535) {
   throw new Error('CONFORMANCE_PORT must be an integer from 1 to 65535.');
 }
 
-const root = await mkdtemp(join(tmpdir(), 'localbridge-conformance-'));
+const root = await mkdtemp(join(tmpdir(), 'mcp-io-conformance-'));
 const workspace = await createWorkspace(root);
 const handler = createMcpHandler(
   () => createWorkspaceMcpServer(workspace, { readOnly: true }),
@@ -35,9 +35,7 @@ const app = createMcpHonoApp({
 
 app.all('/mcp', async (context) => {
   const parsedBody = (context as unknown as { get(key: 'parsedBody'): unknown }).get('parsedBody');
-  return handler.fetch(context.req.raw, {
-    ...(parsedBody === undefined ? {} : { parsedBody }),
-  });
+  return handler.fetch(context.req.raw, parsedBody === undefined ? {} : { parsedBody });
 });
 
 const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port });

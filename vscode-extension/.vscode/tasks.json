@@ -2,7 +2,7 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Build LocalBridge + VS Code extension",
+      "label": "Build MCP-IO + VS Code extension",
       "type": "shell",
       "command": "npm run build:vscode",
       "options": {

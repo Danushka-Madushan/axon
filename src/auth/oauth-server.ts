@@ -301,10 +301,10 @@ export function createOAuthRouter(options: OAuthServerOptions): Hono {
       if (!metadata.redirect_uris.includes(redirectUri)) return errorResponse('invalid_request', 'redirect_uri must exactly match a URI registered in the client metadata document.');
       scopes = parseScopes(scopeValue);
       if (options.config.readOnly && scopes.includes('workspace:write')) {
-        return errorResponse('invalid_scope', 'This LocalBridge server is configured in read-only mode.');
+        return errorResponse('invalid_scope', 'This MCP-IO server is configured in read-only mode.');
       }
       if (!options.config.enableExec && scopes.includes('workspace:exec')) {
-        return errorResponse('invalid_scope', 'This LocalBridge server has command execution disabled.');
+        return errorResponse('invalid_scope', 'This MCP-IO server has command execution disabled.');
       }
       normalizedResource = normalizeResource(resourceValue);
       if (normalizedResource !== resourceString) return errorResponse('invalid_target', 'The requested resource does not match this MCP server.');
@@ -321,7 +321,7 @@ export function createOAuthRouter(options: OAuthServerOptions): Hono {
       summary: `Allow ${metadata.client_name} (${clientId}) to connect to workspace "${options.config.root}" with scopes: ${scopes.join(', ')}.${readScopeMutationNotice} Redirect host: ${redirectHost}.`,
       paths: ['(workspace access)', redirectUri],
       undoable: true,
-      warning: 'This grants the remote AI client access to your local workspace through LocalBridge.',
+      warning: 'This grants the remote AI client access to your local workspace through MCP-IO.',
     });
     if (!accepted) {
       await auditAuth(options.auditLog, 'oauth_authorize', 'denied', clientId);
@@ -435,7 +435,7 @@ export function createOAuthRouter(options: OAuthServerOptions): Hono {
       oauthMetadata,
       resourceServerUrl: resourceUrl,
       scopesSupported: ['workspace:read', 'workspace:write', 'workspace:exec', 'offline_access'],
-      resourceName: 'LocalBridge workspace',
+      resourceName: 'MCP-IO workspace',
     });
     if (response) return response;
     return next();
