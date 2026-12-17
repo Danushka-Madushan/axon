@@ -1,0 +1,128 @@
+{
+  "name": "localbridge-vscode",
+  "displayName": "LocalBridge",
+  "description": "Run the LocalBridge MCP server inside VS Code with editor and language-service tools.",
+  "version": "0.1.0",
+  "publisher": "localbridge",
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.125.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.js",
+  "type": "commonjs",
+  "files": [
+    "dist/**",
+    "README.md",
+    "package.json"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "localbridge.start",
+        "title": "LocalBridge: Start MCP Server"
+      },
+      {
+        "command": "localbridge.stop",
+        "title": "LocalBridge: Stop MCP Server"
+      },
+      {
+        "command": "localbridge.status",
+        "title": "LocalBridge: Show Server Status"
+      }
+    ],
+    "configuration": {
+      "title": "LocalBridge",
+      "properties": {
+        "localbridge.port": {
+          "type": "integer",
+          "default": 3000,
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "Loopback port for the LocalBridge MCP HTTP server. Your HTTPS tunnel must forward to this port."
+        },
+        "localbridge.publicUrl": {
+          "type": "string",
+          "default": "",
+          "description": "Stable public HTTPS origin used by OAuth, for example https://localbridge.example.com. The tunnel itself is configured separately."
+        },
+        "localbridge.readOnly": {
+          "type": "boolean",
+          "default": false,
+          "description": "Disable all file mutations and execution tools."
+        },
+        "localbridge.enableExec": {
+          "type": "boolean",
+          "default": false,
+          "description": "Enable command and managed-process tools. These execute as the VS Code user and are not an operating-system sandbox."
+        },
+        "localbridge.allowMutationsWithReadScope": {
+          "type": "boolean",
+          "default": false,
+          "description": "Expose file mutation tools to clients that request only workspace:read. Every mutation still requires local owner approval."
+        },
+        "localbridge.allowedCommands": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "node",
+            "npm",
+            "python",
+            "python3",
+            "git",
+            "pytest"
+          ],
+          "description": "Executable names permitted when command execution is enabled."
+        },
+        "localbridge.deniedCommands": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "cmd",
+            "cmd.exe",
+            "powershell",
+            "powershell.exe",
+            "pwsh",
+            "pwsh.exe",
+            "bash",
+            "bash.exe",
+            "sh",
+            "sh.exe",
+            "zsh",
+            "zsh.exe"
+          ],
+          "description": "Additional executable names denied by LocalBridge."
+        },
+        "localbridge.commandTimeoutMs": {
+          "type": "integer",
+          "default": 30000,
+          "minimum": 1000,
+          "maximum": 120000,
+          "description": "Default maximum runtime for finite commands."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p . && esbuild out/extension.js --bundle --platform=node --format=cjs --external:vscode --outfile=dist/extension.js --sourcemap",
+    "watch": "tsc -p . --watch",
+    "vscode:prepublish": "npm run compile"
+  },
+  "devDependencies": {
+    "localbridge-mcp": "file:..",
+    "zod": "4.6.7",
+    "@types/node": "24.19.5",
+    "@types/vscode": "1.150.0",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}

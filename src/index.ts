@@ -1,0 +1,53 @@
+export { parseConfig, getHelpText } from './config/parse.js';
+export type { AppConfig } from './config/schema.js';
+export { WorkspaceError } from './core/errors.js';
+export { isSensitiveRelativePath, isProtectedWritePath, shouldIgnoreDirectory } from './core/policy.js';
+export {
+  createWorkspace,
+  getWorkspaceRelativePath,
+  resolveWorkspacePath,
+} from './core/workspace.js';
+export type { ResolvePathOptions, Workspace, WorkspaceOperation } from './core/workspace.js';
+export { createWorkspaceMcpServer } from './server/create-server.js';
+export type { CreateServerOptions, EditorToolRegistrar } from './server/create-server.js';
+export { createHttpApp, startHttpServer } from './server/http.js';
+export type { CreateHttpAppOptions, HttpAppResult } from './server/http.js';
+export { createOAuthRouter } from './auth/oauth-server.js';
+export type { OAuthServerOptions } from './auth/oauth-server.js';
+export { resolveClientMetadata } from './auth/client-metadata.js';
+export type { ClientMetadata } from './auth/client-metadata.js';
+export { OAuthTokenStore } from './auth/token-store.js';
+export { ApprovalDeniedError, ApprovalService, TerminalApprovalProvider, approvalFingerprint } from './core/approval.js';
+export type { ApprovalProvider, ApprovalRequest, ApprovalGrant } from './core/approval.js';
+export { UndoJournal } from './core/journal.js';
+export { AuditLog, auditPathsFromInput, attachToolAudit } from './core/audit.js';
+export type { AuditEvent } from './core/audit.js';
+export {
+  createWorkspaceDirectory,
+  createWorkspaceFile,
+  deleteWorkspaceDirectory,
+  deleteWorkspaceFile,
+  editWorkspaceFile,
+  moveWorkspacePath,
+  undoWorkspaceEdit,
+  writeWorkspaceFile,
+} from './tools/mutations.js';
+export { runWorkspaceCommand, runWorkspaceTests } from './tools/commands.js';
+export { ProcessManager } from './tools/processes.js';
+export { ProjectContextStore } from './core/project-context.js';
+export {
+  getSafeEnvironment,
+  getWorkspaceInfo,
+  globWorkspaceFiles,
+  listWorkspaceFiles,
+  readWorkspaceFile,
+  searchWorkspaceFiles,
+} from './tools/inspection.js';
+export {
+  getGitBranches,
+  getGitDiff,
+  getGitLog,
+  getGitShow,
+  getGitStagedDiff,
+  getGitStatus,
+} from './tools/git.js';

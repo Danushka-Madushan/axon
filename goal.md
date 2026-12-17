@@ -157,6 +157,8 @@ This is the authoritative tool list. It replaces the shorter list in section 2 w
 | `get_diagnostics` | Problems from language services | P2 (VS Code) | none |
 | `read_terminal` | Recent output of managed processes and terminal | P2 (VS Code) | exec |
 
+**Implementation status (2026-12-17):** All 39 catalog entries now have implementations. The 33 standalone-capable tools are registered by the HTTP server according to their OAuth/configuration gates. The six editor/LSP tools are injected only by the optional VS Code extension host adapter. `read_terminal` intentionally returns LocalBridge-managed process output only; arbitrary VS Code terminal tabs are not scraped. The extension bundle compiles, but a real Extension Development Host smoke test remains part of acceptance testing.
+
 ### 13. Tool Rules
 * **Gates:** `write` is disabled in read-only mode. `exec` is disabled by default and in read-only mode. Disabled tools are not listed.
 * **Approval:** the owner approves locally (terminal prompt in standalone mode, dialog in VS Code). No answer within the tool timeout means deny. The model cannot approve its own request. Define which writes can be pre-approved for a session.
