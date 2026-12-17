@@ -1,11 +1,13 @@
 import * as vscode from 'vscode';
+import { basename } from 'node:path';
 import {
   createHttpApp,
   createWorkspace,
+  emitRuntimeLog,
   parseConfig,
   startHttpServer,
 } from 'mcp-io';
-import type { HttpAppResult } from 'mcp-io';
+import type { HttpAppResult, RuntimeLogger } from 'mcp-io';
 import { ExtensionApprovalProvider } from './approval-provider.js';
 import { registerVscodeEditorTools } from './editor-tools.js';
 import { migrateLegacyExtensionSettings, migrateLegacyExtensionStorage } from './migrations.js';
@@ -37,6 +39,24 @@ let running: RunningServer | undefined;
 let startPromise: Promise<void> | undefined;
 let starting = false;
 let sidebar: McpIoSidebarProvider | undefined;
+let outputChannel: vscode.LogOutputChannel | undefined;
+
+const runtimeLogger: RuntimeLogger = (event) => {
+  const channel = outputChannel;
+  if (!channel) return;
+  const line = `[${event.source.toUpperCase()}] ${event.message}`;
+  if (event.level === 'error') channel.error(line);
+  else if (event.level === 'warn') channel.warn(line);
+  else channel.info(line);
+};
+
+function logExtension(level: 'info' | 'warn' | 'error', message: string): void {
+  emitRuntimeLog(runtimeLogger, { level, source: 'extension', message });
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : 'Unknown error.';
+}
 
 function readSidebarSettings(): SidebarSettings {
   const settings = vscode.workspace.getConfiguration('mcp-io');
@@ -107,33 +127,50 @@ async function selectWorkspaceRoot(context: vscode.ExtensionContext): Promise<st
 }
 
 async function startMcpIo(context: vscode.ExtensionContext): Promise<void> {
-  if (running) return;
+  if (running) {
+    logExtension('info', 'Start requested while MCP-IO is already running.');
+    return;
+  }
   if (startPromise) return startPromise;
 
   starting = true;
   void sidebar?.refresh();
   startPromise = (async () => {
-    const root = await selectWorkspaceRoot(context);
-    if (!root) return;
-
-    const settings = readSidebarSettings();
-    const config = readAppConfig(root);
-    const workspace = await createWorkspace(root);
-    const approvalProvider = new ExtensionApprovalProvider(APPROVAL_TIMEOUT_MS);
-    approvalProvider.subscribe(() => {
-      void sidebar?.refresh();
-      if (approvalProvider.getPendingApprovals().length > 0) sidebar?.reveal();
-    });
-    const http = createHttpApp({
-      config,
-      workspace,
-      stateDirectory: context.globalStorageUri.fsPath,
-      approvalProvider,
-      editorToolRegistrar: registerVscodeEditorTools,
-    });
-
+    let approvalProvider: ExtensionApprovalProvider | undefined;
+    let http: HttpAppResult | undefined;
+    let server: Awaited<ReturnType<typeof startHttpServer>> | undefined;
     try {
-      const server = await startHttpServer(http.app, config.port);
+      logExtension('info', 'Starting MCP-IO server…');
+      const root = await selectWorkspaceRoot(context);
+      if (!root) {
+        logExtension('info', 'Server startup cancelled: no workspace was selected.');
+        return;
+      }
+
+      const settings = readSidebarSettings();
+      const config = readAppConfig(root);
+      logExtension('info', `Workspace selected: ${basename(root)}`);
+      logExtension('info', `Port: ${config.port}`);
+      if (config.publicUrl) logExtension('info', `Public HTTPS origin: ${config.publicUrl}`);
+
+      const workspace = await createWorkspace(root);
+      approvalProvider = new ExtensionApprovalProvider(APPROVAL_TIMEOUT_MS, 64, runtimeLogger);
+      approvalProvider.subscribe(() => {
+        void sidebar?.refresh();
+        if (approvalProvider?.getPendingApprovals().length) sidebar?.reveal();
+      });
+      http = createHttpApp({
+        config,
+        workspace,
+        stateDirectory: context.globalStorageUri.fsPath,
+        approvalProvider,
+        editorToolRegistrar: registerVscodeEditorTools,
+        runtimeLogger,
+      });
+
+      logExtension('info', `Starting local HTTP listener on 127.0.0.1:${config.port}…`);
+      server = await startHttpServer(http.app, config.port);
+      await context.workspaceState.update('mcp-io.lastWorkspace', workspace.root);
       running = {
         http,
         server,
@@ -143,10 +180,25 @@ async function startMcpIo(context: vscode.ExtensionContext): Promise<void> {
         publicUrl: config.publicUrl ?? settings.publicUrl,
         settingsSignature: settingsSignature(settings),
       };
-      await context.workspaceState.update('mcp-io.lastWorkspace', workspace.root);
+
+      logExtension('info', 'MCP server started.');
+      logExtension('info', `Workspace roots: ${basename(workspace.root)}`);
+      logExtension('info', `Local MCP connector: http://127.0.0.1:${config.port}/mcp`);
+      if (config.publicUrl) {
+        logExtension('info', `Public MCP endpoint: ${config.publicUrl.replace(/\/$/, '')}/mcp`);
+        logExtension('info', `Tunnel target: http://127.0.0.1:${config.port} (configure the HTTPS tunnel separately).`);
+      }
     } catch (error) {
-      approvalProvider.close();
-      await http.close();
+      logExtension('error', `Server startup failed: ${errorText(error)}`);
+      approvalProvider?.close();
+      if (http) await http.close().catch((closeError: unknown) => {
+        logExtension('error', `Cleanup after startup failure failed: ${errorText(closeError)}`);
+      });
+      if (server) await new Promise<void>((resolvePromise, reject) => {
+        server?.close((closeError) => closeError ? reject(closeError) : resolvePromise());
+      }).catch((closeError: unknown) => {
+        logExtension('error', `Could not close the failed server listener: ${errorText(closeError)}`);
+      });
       throw error;
     }
   })().finally(() => {
@@ -160,15 +212,26 @@ async function startMcpIo(context: vscode.ExtensionContext): Promise<void> {
 
 async function stopMcpIo(): Promise<void> {
   const current = running;
-  if (!current) return;
+  if (!current) {
+    logExtension('info', 'Stop requested while MCP-IO is not running.');
+    return;
+  }
+  logExtension('info', 'Stopping MCP-IO server…');
   running = undefined;
   current.approvalProvider.close();
   try {
-    await current.http.close();
+    try {
+      await current.http.close();
+    } finally {
+      await new Promise<void>((resolvePromise, reject) => {
+        current.server.close((error) => error ? reject(error) : resolvePromise());
+      });
+    }
+    logExtension('info', 'MCP server stopped.');
+  } catch (error) {
+    logExtension('error', `Server shutdown failed: ${errorText(error)}`);
+    throw error;
   } finally {
-    await new Promise<void>((resolvePromise, reject) => {
-      current.server.close((error) => error ? reject(error) : resolvePromise());
-    });
     void sidebar?.refresh();
   }
 }
@@ -263,9 +326,14 @@ async function saveSidebarSettings(next: SidebarSettings): Promise<void> {
   if (changedKeys.includes('allowedCommands')) updates.push(configuration.update('allowedCommands', allowedCommands, target));
   if (changedKeys.includes('deniedCommands')) updates.push(configuration.update('deniedCommands', deniedCommands, target));
   await Promise.all(updates);
+  logExtension('info', `Settings updated: ${changedKeys.join(', ')}.`);
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
+  outputChannel = vscode.window.createOutputChannel('MCP-IO', { log: true });
+  context.subscriptions.push(outputChannel);
+  logExtension('info', 'MCP-IO VS Code extension activated.');
+
   await migrateLegacyExtensionStorage(context);
   const migratedSettings = await migrateLegacyExtensionSettings(context);
   if (migratedSettings > 0) {
@@ -311,11 +379,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         : starting ? 'MCP-IO is starting.' : 'MCP-IO is stopped.';
       void vscode.window.showInformationMessage(message);
     }),
+    vscode.commands.registerCommand('mcp-io.showOutput', () => {
+      outputChannel?.show(true);
+    }),
   );
   void sidebar.refresh();
 }
 
 export async function deactivate(): Promise<void> {
+  logExtension('info', 'Deactivating MCP-IO extension.');
   await startPromise?.catch(() => undefined);
   await stopMcpIo().catch(() => undefined);
   sidebar = undefined;

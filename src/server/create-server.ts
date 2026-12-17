@@ -9,6 +9,7 @@ import { registerWorkspaceMutationTools, registerWorkspaceReadTools } from '../t
 import { registerProjectContextTools, registerWorkspaceCommandTools, registerWorkspaceProcessTools } from '../tools/register.js';
 import type { ProcessManager } from '../tools/processes.js';
 import type { ProjectContextStore } from '../core/project-context.js';
+import type { RuntimeLogger } from '../core/runtime-log.js';
 
 export type EditorToolRegistrar = (server: McpServer, workspace: Workspace) => void;
 
@@ -25,6 +26,7 @@ export interface CreateServerOptions {
   readonly approvalProvider?: ApprovalProvider;
   readonly stateDirectory?: string;
   readonly auditLog?: AuditLog;
+  readonly runtimeLogger?: RuntimeLogger;
 }
 
 export function createWorkspaceMcpServer(workspace: Workspace, options: CreateServerOptions = {}): McpServer {
@@ -34,7 +36,7 @@ export function createWorkspaceMcpServer(workspace: Workspace, options: CreateSe
     { name: 'mcp-io', version: '0.1.0' },
     { capabilities: { tools: { listChanged: false } } },
   );
-  if (options.auditLog) attachToolAudit(server, options.auditLog);
+  if (options.auditLog) attachToolAudit(server, options.auditLog, options.runtimeLogger);
   registerWorkspaceReadTools(server, workspace);
   if (options.projectContextStore) {
     registerProjectContextTools(server, options.projectContextStore, !options.readOnly && options.allowMutations === true);

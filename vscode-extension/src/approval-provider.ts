@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { ApprovalProvider, ApprovalRequest } from 'mcp-io';
+import { emitRuntimeLog, type RuntimeLogger } from 'mcp-io';
 
 export interface PendingApprovalSnapshot {
   readonly id: string;
@@ -25,6 +26,7 @@ export class ExtensionApprovalProvider implements ApprovalProvider {
   public constructor(
     private readonly timeoutMs = 60_000,
     private readonly maximumPending = 64,
+    private readonly runtimeLogger?: RuntimeLogger,
   ) {}
 
   public subscribe(listener: () => void): () => void {
@@ -47,12 +49,19 @@ export class ExtensionApprovalProvider implements ApprovalProvider {
   }
 
   public confirm(request: ApprovalRequest): Promise<boolean> {
-    if (this.closed || this.pending.size >= this.maximumPending) return Promise.resolve(false);
+    if (this.closed || this.pending.size >= this.maximumPending) {
+      emitRuntimeLog(this.runtimeLogger, {
+        level: 'warn',
+        source: 'approval',
+        message: `Permission request rejected: ${request.action} (approval queue unavailable)`,
+      });
+      return Promise.resolve(false);
+    }
 
     return new Promise<boolean>((resolvePromise) => {
       const id = randomUUID();
       const createdAt = Date.now();
-      const timer = setTimeout(() => this.finish(id, false), this.timeoutMs);
+      const timer = setTimeout(() => this.finish(id, false, 'expired'), this.timeoutMs);
       timer.unref();
       this.pending.set(id, {
         id,
@@ -65,28 +74,42 @@ export class ExtensionApprovalProvider implements ApprovalProvider {
         resolve: resolvePromise,
         timer,
       });
+      emitRuntimeLog(this.runtimeLogger, {
+        level: 'info',
+        source: 'approval',
+        message: `Permission requested: ${request.action}`,
+      });
       this.notify();
     });
   }
 
   public resolve(id: string, approved: boolean): boolean {
-    return this.finish(id, approved);
+    return this.finish(id, approved, approved ? 'granted' : 'denied');
   }
 
   public close(): void {
     if (this.closed) return;
     this.closed = true;
-    for (const id of this.pending.keys()) this.finish(id, false);
+    for (const id of this.pending.keys()) this.finish(id, false, 'shutdown');
     this.notify();
     this.listeners.clear();
   }
 
-  private finish(id: string, approved: boolean): boolean {
+  private finish(id: string, approved: boolean, reason: 'granted' | 'denied' | 'expired' | 'shutdown'): boolean {
     const item = this.pending.get(id);
     if (!item) return false;
     this.pending.delete(id);
     clearTimeout(item.timer);
     item.resolve(approved && !this.closed);
+    const level = reason === 'expired' ? 'warn' : 'info';
+    const message = reason === 'granted'
+      ? `Permission granted: ${item.request.action}`
+      : reason === 'expired'
+        ? `Permission request expired: ${item.request.action}`
+        : reason === 'shutdown'
+          ? `Permission denied during shutdown: ${item.request.action}`
+          : `Permission denied: ${item.request.action}`;
+    emitRuntimeLog(this.runtimeLogger, { level, source: 'approval', message });
     this.notify();
     return true;
   }

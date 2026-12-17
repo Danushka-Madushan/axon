@@ -54,6 +54,10 @@
       {
         "command": "mcp-io.status",
         "title": "MCP-IO: Show Server Status"
+      },
+      {
+        "command": "mcp-io.showOutput",
+        "title": "MCP-IO: Show Output"
       }
     ],
     "configuration": {

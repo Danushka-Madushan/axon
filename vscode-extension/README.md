@@ -65,6 +65,13 @@ These commands are also available from the Command Palette:
 - **MCP-IO: Start Server**
 - **MCP-IO: Stop Server**
 - **MCP-IO: Show Server Status**
+- **MCP-IO: Show Output** — open the live extension/server log in VS Code's Output panel.
+
+## Live output
+
+Run **MCP-IO: Show Output** from the Command Palette, or select **MCP-IO** in the Output panel's channel picker. The log reports extension startup and shutdown, the selected workspace name and listener port, MCP authentication and client requests, tool invocations and outcomes, OAuth events, and local approval decisions. VS Code timestamps and levels each entry.
+
+The log intentionally excludes access and refresh tokens, authorization codes, request bodies, command arguments and tool output. MCP-IO does not start or monitor the external HTTPS tunnel, so the channel shows the configured public endpoint and local forwarding target rather than claiming the tunnel is running.
 
 ## Workspace access and approvals
 

@@ -2,6 +2,7 @@ import { chmod, lstat, mkdir, rename, rm } from 'node:fs/promises';
 import { open } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/server';
+import { emitRuntimeLog, type RuntimeLogger } from './runtime-log.js';
 
 const MAX_AUDIT_BYTES = 5 * 1024 * 1024;
 const MAX_BACKUPS = 3;
@@ -17,7 +18,7 @@ export interface AuditEvent {
   readonly detail?: string;
 }
 
-export function attachToolAudit(server: McpServer, audit: AuditLog): void {
+export function attachToolAudit(server: McpServer, audit: AuditLog, runtimeLogger?: RuntimeLogger): void {
   const mutable = server as unknown as {
     registerTool: (...args: unknown[]) => unknown;
   };
@@ -32,6 +33,11 @@ export function attachToolAudit(server: McpServer, audit: AuditLog): void {
     const wrapped = async (...callbackArgs: unknown[]): Promise<unknown> => {
       const startedAt = Date.now();
       const input = callbackArgs[0];
+      emitRuntimeLog(runtimeLogger, {
+        level: 'info',
+        source: 'tool',
+        message: `MCP tool invoked: ${name}`,
+      });
       try {
         const result: unknown = await callback(...callbackArgs);
         const resultRecord = typeof result === 'object' && result !== null
@@ -40,16 +46,23 @@ export function attachToolAudit(server: McpServer, audit: AuditLog): void {
         const structured = typeof resultRecord['structuredContent'] === 'object' && resultRecord['structuredContent'] !== null
           ? resultRecord['structuredContent'] as Record<string, unknown>
           : {};
+        const outcome = resultRecord['isError'] === true ? 'error' : 'success';
+        const durationMs = Date.now() - startedAt;
         await audit.record({
           category: 'tool',
           action: name,
-          outcome: resultRecord['isError'] === true ? 'error' : 'success',
-          durationMs: Date.now() - startedAt,
+          outcome,
+          durationMs,
           paths: auditPathsFromInput(input),
           ...(typeof structured['exitCode'] === 'number' || structured['exitCode'] === null
             ? { exitCode: structured['exitCode'] as number | null }
             : {}),
         }).catch(() => undefined);
+        emitRuntimeLog(runtimeLogger, {
+          level: outcome === 'error' ? 'error' : 'info',
+          source: 'tool',
+          message: `MCP tool ${outcome}: ${name} (${durationMs}ms)`,
+        });
         return result;
       } catch (error) {
         await audit.record({
@@ -59,6 +72,11 @@ export function attachToolAudit(server: McpServer, audit: AuditLog): void {
           durationMs: Date.now() - startedAt,
           paths: auditPathsFromInput(input),
         }).catch(() => undefined);
+        emitRuntimeLog(runtimeLogger, {
+          level: 'error',
+          source: 'tool',
+          message: `MCP tool failed: ${name} (${Date.now() - startedAt}ms)`,
+        });
         throw error;
       }
     };

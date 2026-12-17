@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import { OAuthTokenStore } from '../../src/auth/token-store.js';
 import { LocalApprovalBroker, type ApprovalRequest } from '../../src/core/approval.js';
 import { createWorkspace } from '../../src/core/workspace.js';
+import type { RuntimeLogEvent } from '../../src/core/runtime-log.js';
 import { createHttpApp } from '../../src/server/http.js';
 
 function config(root: string) {
@@ -128,11 +129,13 @@ describe('MCP-IO HTTP boundary', () => {
       const workspaceRoot = join(temporaryRoot, 'workspace');
       await mkdir(workspaceRoot);
       const workspace = await createWorkspace(workspaceRoot);
+      const runtimeEvents: RuntimeLogEvent[] = [];
       const http = createHttpApp({
         config: config(workspaceRoot),
         workspace,
         tokenStore: new OAuthTokenStore(join(temporaryRoot, 'tokens')),
         stateDirectory: join(temporaryRoot, 'state'),
+        runtimeLogger: (event) => runtimeEvents.push(event),
       });
 
       const response = await http.app.request('/mcp', {
@@ -145,6 +148,7 @@ describe('MCP-IO HTTP boundary', () => {
       });
       assert.equal(response.status, 401);
       assert.match(response.headers.get('www-authenticate') ?? '', /resource_metadata=/i);
+      assert.ok(runtimeEvents.some((event) => event.message === 'MCP authentication failed'));
     } finally {
       await rm(temporaryRoot, { recursive: true, force: true });
     }
@@ -156,6 +160,7 @@ describe('MCP-IO HTTP boundary', () => {
       const workspaceRoot = join(temporaryRoot, 'workspace');
       await mkdir(workspaceRoot);
       const workspace = await createWorkspace(workspaceRoot);
+      const runtimeEvents: RuntimeLogEvent[] = [];
       const tokenStore = new OAuthTokenStore(join(temporaryRoot, 'tokens'));
       const issued = await tokenStore.issue(
         'https://client.example/metadata.json',
@@ -167,6 +172,7 @@ describe('MCP-IO HTTP boundary', () => {
         workspace,
         tokenStore,
         stateDirectory: join(temporaryRoot, 'state'),
+        runtimeLogger: (event) => runtimeEvents.push(event),
       });
 
       const response = await http.app.request('/mcp', {
@@ -198,6 +204,9 @@ describe('MCP-IO HTTP boundary', () => {
       assert.equal(responsePayload['jsonrpc'], '2.0');
       assert.equal(responsePayload['id'], 1);
       assert.ok(responsePayload['result'] !== null && typeof responsePayload['result'] === 'object');
+      assert.ok(runtimeEvents.some((event) => event.message === 'MCP authentication succeeded'));
+      assert.ok(runtimeEvents.some((event) => event.message === 'MCP client connected: mcp-io-test'));
+      assert.ok(runtimeEvents.some((event) => event.message === 'MCP request: server/discover'));
       const discoverResult = responsePayload['result'] as Record<string, unknown>;
       assert.deepEqual(
         (discoverResult['capabilities'] as Record<string, unknown>)['tools'],

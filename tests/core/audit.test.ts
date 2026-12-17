@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { AuditLog, attachToolAudit, auditPathsFromInput } from '../../src/core/audit.js';
+import { emitRuntimeLog, type RuntimeLogEvent } from '../../src/core/runtime-log.js';
 
 describe('external audit log', () => {
   it('records bounded audit events without storing bearer tokens or file contents', async () => {
@@ -78,10 +79,25 @@ describe('external audit log', () => {
     assert.deepEqual(auditPathsFromInput('not an object'), []);
   });
 
+  it('redacts credentials and strips control characters from runtime messages', () => {
+    const events: RuntimeLogEvent[] = [];
+    emitRuntimeLog((event) => events.push(event), {
+      level: 'info',
+      source: 'auth',
+      message: 'Authorization: Bearer super-secret-token token=another-secret\nnext line',
+    });
+    assert.equal(events.length, 1);
+    assert.equal(events[0]?.message.includes('super-secret-token'), false);
+    assert.equal(events[0]?.message.includes('another-secret'), false);
+    assert.equal(events[0]?.message.includes('\n'), false);
+    assert.match(events[0]?.message ?? '', /Bearer \[REDACTED\]/);
+  });
+
   it('wraps MCP tool handlers and records outcomes and command exit codes without arguments', async () => {
     const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-audit-tools-'));
     try {
       const audit = new AuditLog(temporaryRoot);
+      const runtimeEvents: RuntimeLogEvent[] = [];
       let registered: ((...args: unknown[]) => Promise<unknown>) | undefined;
       const fakeServer = {
         registerTool: (...args: unknown[]) => {
@@ -91,7 +107,7 @@ describe('external audit log', () => {
           }
         },
       } as unknown as McpServer;
-      attachToolAudit(fakeServer, audit);
+      attachToolAudit(fakeServer, audit, (event) => runtimeEvents.push(event));
       const register = fakeServer as unknown as { registerTool: (...args: unknown[]) => unknown };
       register.registerTool('run_command', {}, async () => ({
         structuredContent: { exitCode: 7 },
@@ -107,6 +123,10 @@ describe('external audit log', () => {
       assert.deepEqual(record['paths'], ['src']);
       assert.equal(content.includes('do-not-log'), false);
       assert.equal(content.includes('stdout is not copied'), false);
+      assert.deepEqual(runtimeEvents.map((event) => event.message), [
+        'MCP tool invoked: run_command',
+        'MCP tool success: run_command (0ms)',
+      ]);
     } finally {
       await rm(temporaryRoot, { recursive: true, force: true });
     }

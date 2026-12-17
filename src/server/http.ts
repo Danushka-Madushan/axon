@@ -16,6 +16,7 @@ import { createWorkspaceMcpServer } from './create-server.js';
 import type { EditorToolRegistrar } from './create-server.js';
 import { ProcessManager } from '../tools/processes.js';
 import { ProjectContextStore } from '../core/project-context.js';
+import { emitRuntimeLog, type RuntimeLogger } from '../core/runtime-log.js';
 
 export interface CreateHttpAppOptions {
   readonly config: AppConfig;
@@ -24,6 +25,33 @@ export interface CreateHttpAppOptions {
   readonly approvalProvider?: ApprovalProvider;
   readonly editorToolRegistrar?: EditorToolRegistrar;
   readonly stateDirectory?: string;
+  readonly runtimeLogger?: RuntimeLogger;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function getMcpRequestInfo(body: unknown, methodHeader: string | undefined): {
+  readonly method?: string;
+  readonly clientName?: string;
+} {
+  if (!isRecord(body)) return methodHeader ? { method: methodHeader } : {};
+  const method = typeof body['method'] === 'string' ? body['method'] : methodHeader;
+  const params = isRecord(body['params']) ? body['params'] : undefined;
+  const metadata = params && isRecord(params['_meta']) ? params['_meta'] : undefined;
+  const clientInfo = params && isRecord(params['clientInfo'])
+    ? params['clientInfo']
+    : metadata && isRecord(metadata['io.modelcontextprotocol/clientInfo'])
+      ? metadata['io.modelcontextprotocol/clientInfo']
+      : undefined;
+  const clientName = clientInfo && typeof clientInfo['name'] === 'string'
+    ? clientInfo['name'].slice(0, 100)
+    : undefined;
+  return {
+    ...(method ? { method } : {}),
+    ...(clientName ? { clientName } : {}),
+  };
 }
 
 export interface HttpAppResult {
@@ -183,6 +211,7 @@ export function createHttpApp(options: CreateHttpAppOptions): HttpAppResult {
     issuer,
     resourceUrl,
     auditLog,
+    ...(options.runtimeLogger ? { runtimeLogger: options.runtimeLogger } : {}),
   });
 
   const metadataUrl = getOAuthProtectedResourceMetadataUrl(resourceUrl);
@@ -212,6 +241,7 @@ export function createHttpApp(options: CreateHttpAppOptions): HttpAppResult {
       projectContextStore,
       ...(options.editorToolRegistrar ? { editorToolRegistrar: options.editorToolRegistrar } : {}),
       approvalProvider,
+      ...(options.runtimeLogger ? { runtimeLogger: options.runtimeLogger } : {}),
       ...(options.stateDirectory ? { stateDirectory: `${options.stateDirectory}/journal` } : {}),
       auditLog,
     });
@@ -220,6 +250,11 @@ export function createHttpApp(options: CreateHttpAppOptions): HttpAppResult {
     onerror: (error) => {
       // Logs stay on the local process stream and never enter MCP responses.
       process.stderr.write(`[MCP-IO MCP] ${error.message}\n`);
+      emitRuntimeLog(options.runtimeLogger, {
+        level: 'error',
+        source: 'mcp',
+        message: `MCP transport error: ${error.message}`,
+      });
     },
   });
 
@@ -268,17 +303,58 @@ export function createHttpApp(options: CreateHttpAppOptions): HttpAppResult {
 
   app.all('/mcp', async (context) => {
     const forwardedError = validateForwardedHeaders(context.req.raw, publicHostname);
-    if (forwardedError) return forwardedError;
+    if (forwardedError) {
+      emitRuntimeLog(options.runtimeLogger, {
+        level: 'warn',
+        source: 'http',
+        message: 'Rejected MCP request because forwarded host/protocol headers were invalid',
+      });
+      return forwardedError;
+    }
     const authInfo = await authenticate(context.req.raw);
     if (authInfo instanceof Response) {
+      emitRuntimeLog(options.runtimeLogger, {
+        level: 'warn',
+        source: 'auth',
+        message: 'MCP authentication failed',
+      });
       await auditLog.record({ category: 'auth', action: 'mcp_bearer_auth', outcome: 'denied' }).catch(() => undefined);
       return authInfo;
     }
     const parsedBody = (context as unknown as { get(key: 'parsedBody'): unknown }).get('parsedBody');
-    return handler.fetch(context.req.raw, {
-      authInfo,
-      ...(parsedBody === undefined ? {} : { parsedBody }),
+    const requestInfo = getMcpRequestInfo(parsedBody, context.req.header('mcp-method'));
+    emitRuntimeLog(options.runtimeLogger, {
+      level: 'info',
+      source: 'auth',
+      message: 'MCP authentication succeeded',
     });
+    if (requestInfo.clientName && (requestInfo.method === 'initialize' || requestInfo.method === 'server/discover')) {
+      emitRuntimeLog(options.runtimeLogger, {
+        level: 'info',
+        source: 'mcp',
+        message: `MCP client connected: ${requestInfo.clientName}`,
+      });
+    }
+    if (requestInfo.method) {
+      emitRuntimeLog(options.runtimeLogger, {
+        level: 'info',
+        source: 'mcp',
+        message: `MCP request: ${requestInfo.method}`,
+      });
+    }
+    try {
+      return await handler.fetch(context.req.raw, {
+        authInfo,
+        ...(parsedBody === undefined ? {} : { parsedBody }),
+      });
+    } catch (error) {
+      emitRuntimeLog(options.runtimeLogger, {
+        level: 'error',
+        source: 'mcp',
+        message: `MCP request failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      });
+      throw error;
+    }
   });
 
   return {

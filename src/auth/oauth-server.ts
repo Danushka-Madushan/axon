@@ -8,6 +8,7 @@ import { TerminalApprovalProvider } from '../core/approval.js';
 import type { AppConfig } from '../config/schema.js';
 import { resolveClientMetadata, type ClientMetadata } from './client-metadata.js';
 import { OAuthTokenStore } from './token-store.js';
+import { emitRuntimeLog, type RuntimeLogger } from '../core/runtime-log.js';
 
 const ALLOWED_SCOPES = new Set(['workspace:read', 'workspace:write', 'workspace:exec', 'offline_access']);
 const AUTH_CODE_LIFETIME_MS = 5 * 60 * 1000;
@@ -50,6 +51,7 @@ export interface OAuthServerOptions {
   readonly resourceUrl?: URL;
   readonly clientMetadataResolver?: (clientId: string) => Promise<ClientMetadata>;
   readonly auditLog?: AuditLog;
+  readonly runtimeLogger?: RuntimeLogger;
 }
 
 async function auditAuth(
@@ -249,6 +251,11 @@ export function createOAuthRouter(options: OAuthServerOptions): Hono {
         tokenEndpointAuthMethod: 'none',
         applicationType: parsed.data.application_type,
       });
+      emitRuntimeLog(options.runtimeLogger, {
+        level: 'info',
+        source: 'auth',
+        message: `OAuth client registered: ${registered.clientName}`,
+      });
       await auditAuth(options.auditLog, 'oauth_client_register', 'success');
       return context.json({
         client_id: registered.clientId,
@@ -324,9 +331,19 @@ export function createOAuthRouter(options: OAuthServerOptions): Hono {
       warning: 'This grants the remote AI client access to your local workspace through MCP-IO.',
     });
     if (!accepted) {
+      emitRuntimeLog(options.runtimeLogger, {
+        level: 'warn',
+        source: 'auth',
+        message: `OAuth authorization denied for ${metadata.client_name}`,
+      });
       await auditAuth(options.auditLog, 'oauth_authorize', 'denied', clientId);
       return redirectWith(redirectUri, { error: 'access_denied', state, iss: issuerString });
     }
+    emitRuntimeLog(options.runtimeLogger, {
+      level: 'info',
+      source: 'auth',
+      message: `OAuth authorization approved for ${metadata.client_name}`,
+    });
     await auditAuth(options.auditLog, 'oauth_authorize', 'success', clientId);
 
     const rawCode = opaque();
@@ -344,6 +361,11 @@ export function createOAuthRouter(options: OAuthServerOptions): Hono {
     if (codes.size >= 2_000) prune();
     if (codes.size >= 2_000) return errorResponse('temporarily_unavailable', 'The authorization server is busy. Try again later.', 503);
     codes.set(hash(rawCode), record);
+    emitRuntimeLog(options.runtimeLogger, {
+      level: 'info',
+      source: 'auth',
+      message: `OAuth authorization code issued for ${metadata.client_name}`,
+    });
     return redirectWith(redirectUri, { code: rawCode, state, iss: issuerString });
   });
 
@@ -390,6 +412,11 @@ export function createOAuthRouter(options: OAuthServerOptions): Hono {
 
       try {
         const tokens = await options.tokenStore.issue(clientId, resource, record.scopes, record.refreshTokenAllowed);
+        emitRuntimeLog(options.runtimeLogger, {
+          level: 'info',
+          source: 'auth',
+          message: 'OAuth access token issued',
+        });
         await auditAuth(options.auditLog, 'oauth_token_issue', 'success', clientId);
         return context.json(tokens, 200, {
           'cache-control': 'no-store',
@@ -405,6 +432,11 @@ export function createOAuthRouter(options: OAuthServerOptions): Hono {
       if (!refreshToken) return errorResponse('invalid_request', 'refresh_token is required.');
       const tokens = await options.tokenStore.rotateRefreshToken(refreshToken, clientId, resource);
       if (!tokens) return errorResponse('invalid_grant', 'The refresh token is expired, already rotated or does not match this client/resource.');
+      emitRuntimeLog(options.runtimeLogger, {
+        level: 'info',
+        source: 'auth',
+        message: 'OAuth access token refreshed',
+      });
       await auditAuth(options.auditLog, 'oauth_token_refresh', 'success', clientId);
       return context.json(tokens, 200, { 'cache-control': 'no-store', pragma: 'no-cache' });
     }
@@ -423,6 +455,11 @@ export function createOAuthRouter(options: OAuthServerOptions): Hono {
     const token = one(form, 'token');
     if (!token) return errorResponse('invalid_request', 'token is required.');
     await options.tokenStore.revoke(token);
+    emitRuntimeLog(options.runtimeLogger, {
+      level: 'info',
+      source: 'auth',
+      message: 'OAuth token revoked',
+    });
     await auditAuth(options.auditLog, 'oauth_token_revoke', 'success');
     return new Response(null, { status: 200, headers: { 'cache-control': 'no-store', pragma: 'no-cache' } });
   });
