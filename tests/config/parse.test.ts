@@ -11,19 +11,26 @@ describe('configuration parsing', () => {
     assert.equal(result.config.port, 3000);
     assert.equal(result.config.readOnly, false);
     assert.equal(result.config.enableExec, false);
+    assert.equal(result.config.allowMutationsWithReadScope, false);
     assert.deepEqual(result.config.allowedOrigins, []);
   });
 
   it('applies CLI options over environment defaults', () => {
     const result = parseConfig({
       argv: ['--root', '.\\sample', '--port', '3200', '--read-only'],
-      env: { PORT: '3100', ENABLE_EXEC: 'false', PUBLIC_URL: 'https://public.example' },
+      env: {
+        PORT: '3100',
+        ENABLE_EXEC: 'false',
+        ALLOW_MUTATIONS_WITH_READ_SCOPE: 'true',
+        PUBLIC_URL: 'https://public.example',
+      },
       cwd: 'C:\\workspace',
     });
 
     assert.equal(result.config.root, '.\\sample');
     assert.equal(result.config.port, 3200);
     assert.equal(result.config.readOnly, true);
+    assert.equal(result.config.allowMutationsWithReadScope, true);
     assert.equal(result.config.publicUrl, 'https://public.example');
   });
 

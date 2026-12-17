@@ -6,7 +6,11 @@ import { ApprovalService } from '../core/approval.js';
 import { UndoJournal } from '../core/journal.js';
 import type { Workspace } from '../core/workspace.js';
 import { registerWorkspaceMutationTools, registerWorkspaceReadTools } from '../tools/register.js';
-import { registerWorkspaceCommandTools } from '../tools/register.js';
+import { registerProjectContextTools, registerWorkspaceCommandTools, registerWorkspaceProcessTools } from '../tools/register.js';
+import type { ProcessManager } from '../tools/processes.js';
+import type { ProjectContextStore } from '../core/project-context.js';
+
+export type EditorToolRegistrar = (server: McpServer, workspace: Workspace) => void;
 
 export interface CreateServerOptions {
   readonly readOnly?: boolean;
@@ -15,6 +19,9 @@ export interface CreateServerOptions {
   readonly commandAllowlist?: readonly string[];
   readonly commandDenylist?: readonly string[];
   readonly commandTimeoutMs?: number;
+  readonly processManager?: ProcessManager;
+  readonly projectContextStore?: ProjectContextStore;
+  readonly editorToolRegistrar?: EditorToolRegistrar;
   readonly approvalProvider?: ApprovalProvider;
   readonly stateDirectory?: string;
   readonly auditLog?: AuditLog;
@@ -29,6 +36,9 @@ export function createWorkspaceMcpServer(workspace: Workspace, options: CreateSe
   );
   if (options.auditLog) attachToolAudit(server, options.auditLog);
   registerWorkspaceReadTools(server, workspace);
+  if (options.projectContextStore) {
+    registerProjectContextTools(server, options.projectContextStore, !options.readOnly && options.allowMutations === true);
+  }
   if (!options.readOnly && options.allowMutations === true) {
     registerWorkspaceMutationTools(server, {
       workspace,
@@ -51,6 +61,8 @@ export function createWorkspaceMcpServer(workspace: Workspace, options: CreateSe
       denylist: options.commandDenylist ?? [],
       maximumTimeoutMs: options.commandTimeoutMs ?? 30_000,
     });
+    if (options.processManager) registerWorkspaceProcessTools(server, options.processManager);
   }
+  options.editorToolRegistrar?.(server, workspace);
   return server;
 }

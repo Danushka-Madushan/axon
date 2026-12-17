@@ -9,7 +9,7 @@ export {
 } from './core/workspace.js';
 export type { ResolvePathOptions, Workspace, WorkspaceOperation } from './core/workspace.js';
 export { createWorkspaceMcpServer } from './server/create-server.js';
-export type { CreateServerOptions } from './server/create-server.js';
+export type { CreateServerOptions, EditorToolRegistrar } from './server/create-server.js';
 export { createHttpApp, startHttpServer } from './server/http.js';
 export type { CreateHttpAppOptions, HttpAppResult } from './server/http.js';
 export { createOAuthRouter } from './auth/oauth-server.js';
@@ -33,6 +33,8 @@ export {
   writeWorkspaceFile,
 } from './tools/mutations.js';
 export { runWorkspaceCommand, runWorkspaceTests } from './tools/commands.js';
+export { ProcessManager } from './tools/processes.js';
+export { ProjectContextStore } from './core/project-context.js';
 export {
   getSafeEnvironment,
   getWorkspaceInfo,

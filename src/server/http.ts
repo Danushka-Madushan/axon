@@ -6,19 +6,23 @@ import { cors } from 'hono/cors';
 import type { ServerType } from '@hono/node-server';
 import type { AppConfig } from '../config/schema.js';
 import type { Workspace } from '../core/workspace.js';
-import { LocalApprovalBroker, type ApprovalProvider } from '../core/approval.js';
+import { ApprovalService, LocalApprovalBroker, type ApprovalProvider } from '../core/approval.js';
 import { AuditLog } from '../core/audit.js';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { OAuthTokenStore } from '../auth/token-store.js';
 import { createOAuthRouter } from '../auth/oauth-server.js';
 import { createWorkspaceMcpServer } from './create-server.js';
+import type { EditorToolRegistrar } from './create-server.js';
+import { ProcessManager } from '../tools/processes.js';
+import { ProjectContextStore } from '../core/project-context.js';
 
 export interface CreateHttpAppOptions {
   readonly config: AppConfig;
   readonly workspace: Workspace;
   readonly tokenStore?: OAuthTokenStore;
   readonly approvalProvider?: ApprovalProvider;
+  readonly editorToolRegistrar?: EditorToolRegistrar;
   readonly stateDirectory?: string;
 }
 
@@ -151,6 +155,26 @@ export function createHttpApp(options: CreateHttpAppOptions): HttpAppResult {
     `http://127.0.0.1:${options.config.port}/__local/approvals`,
   );
   const approvalBroker = approvalProvider instanceof LocalApprovalBroker ? approvalProvider : undefined;
+  const projectContextStore = new ProjectContextStore(
+    join(stateRoot, 'project-context'),
+    options.workspace.root,
+    new ApprovalService({
+      readOnly: options.config.readOnly,
+      ...(approvalProvider ? { provider: approvalProvider } : {}),
+    }),
+  );
+  const processManager = new ProcessManager({
+    workspace: options.workspace,
+    approval: new ApprovalService({
+      readOnly: options.config.readOnly,
+      ...(approvalProvider ? { provider: approvalProvider } : {}),
+    }),
+    enabled: !options.config.readOnly && options.config.enableExec,
+    allowlist: options.config.allowedCommands,
+    denylist: options.config.deniedCommands,
+    maximumTimeoutMs: options.config.commandTimeoutMs,
+    serverPort: options.config.port,
+  });
 
   const oauth = createOAuthRouter({
     config: options.config,
@@ -169,17 +193,29 @@ export function createHttpApp(options: CreateHttpAppOptions): HttpAppResult {
     resourceMetadataUrl: metadataUrl,
   });
 
-  const handler = createMcpHandler(({ authInfo }) => createWorkspaceMcpServer(options.workspace, {
-    readOnly: options.config.readOnly || !(authInfo?.scopes.includes('workspace:write') ?? false),
-    allowMutations: !options.config.readOnly && (authInfo?.scopes.includes('workspace:write') ?? false),
-    allowExec: !options.config.readOnly && options.config.enableExec && (authInfo?.scopes.includes('workspace:exec') ?? false),
-    commandAllowlist: options.config.allowedCommands,
-    commandDenylist: options.config.deniedCommands,
-    commandTimeoutMs: options.config.commandTimeoutMs,
-     approvalProvider,
-    ...(options.stateDirectory ? { stateDirectory: `${options.stateDirectory}/journal` } : {}),
-    auditLog,
-  }), {
+  const handler = createMcpHandler(({ authInfo }) => {
+    const hasWriteScope = authInfo?.scopes.includes('workspace:write') ?? false;
+    // Some MCP clients (including Gemini) only request workspace:read. In
+    // compatibility mode, expose mutation tools to those clients while still
+    // requiring a fresh local owner approval for every mutation operation.
+    const allowMutations = !options.config.readOnly && (
+      hasWriteScope || options.config.allowMutationsWithReadScope
+    );
+    return createWorkspaceMcpServer(options.workspace, {
+      readOnly: options.config.readOnly || !allowMutations,
+      allowMutations,
+      allowExec: !options.config.readOnly && options.config.enableExec && (authInfo?.scopes.includes('workspace:exec') ?? false),
+      commandAllowlist: options.config.allowedCommands,
+      commandDenylist: options.config.deniedCommands,
+      commandTimeoutMs: options.config.commandTimeoutMs,
+      processManager,
+      projectContextStore,
+      ...(options.editorToolRegistrar ? { editorToolRegistrar: options.editorToolRegistrar } : {}),
+      approvalProvider,
+      ...(options.stateDirectory ? { stateDirectory: `${options.stateDirectory}/journal` } : {}),
+      auditLog,
+    });
+  }, {
     legacy: 'stateless',
     onerror: (error) => {
       // Logs stay on the local process stream and never enter MCP responses.
@@ -254,6 +290,8 @@ export function createHttpApp(options: CreateHttpAppOptions): HttpAppResult {
     ...(approvalBroker ? { approvalBroker } : {}),
     close: async () => {
       approvalBroker?.close();
+      projectContextStore.close();
+      await processManager.close();
       await handler.close();
     },
   };

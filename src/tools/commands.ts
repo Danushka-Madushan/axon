@@ -55,12 +55,12 @@ export interface CommandContext {
   readonly maximumTimeoutMs: number;
 }
 
-interface Executable {
+export interface Executable {
   readonly file: string;
   readonly argsPrefix: readonly string[];
 }
 
-function commandBaseName(command: string): string {
+export function commandBaseName(command: string): string {
   const normalized = command.trim().toLowerCase();
   if (!safeCommandName.test(normalized) || normalized.includes('..') || /[\\/:]/.test(normalized)) {
     throw new Error('command must be a simple executable name, not a path or shell expression.');
@@ -82,7 +82,7 @@ function validateArgs(args: readonly string[]): void {
   if (totalBytes > MAX_ARGUMENT_BYTES) throw new Error(`Combined command arguments exceed ${MAX_ARGUMENT_BYTES} bytes.`);
 }
 
-function assertCommandPolicy(command: string, args: readonly string[], context: CommandContext): void {
+export function assertCommandPolicy(command: string, args: readonly string[], context: CommandContext): void {
   if (!context.enabled) throw new Error('Command execution is disabled. Set ENABLE_EXEC=true and grant workspace:exec to the client to enable this capability.');
   if (context.denylist.includes(command) || !context.allowlist.includes(command)) {
     throw new Error(`The executable "${command}" is not permitted by the configured command allowlist/denylist.`);
@@ -100,7 +100,7 @@ function assertCommandPolicy(command: string, args: readonly string[], context: 
   }
 }
 
-function scrubEnvironment(): NodeJS.ProcessEnv {
+export function scrubEnvironment(): NodeJS.ProcessEnv {
   const result: NodeJS.ProcessEnv = {};
   const allowed = [
     'PATH', 'Path', 'PATHEXT', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP',
@@ -117,7 +117,7 @@ function scrubEnvironment(): NodeJS.ProcessEnv {
   return result;
 }
 
-async function resolveExecutable(command: string): Promise<Executable> {
+export async function resolveExecutable(command: string): Promise<Executable> {
   if (command === 'node') return { file: process.execPath, argsPrefix: [] };
   if (command === 'npm' && process.platform === 'win32') {
     const candidates = [
@@ -140,7 +140,7 @@ async function resolveExecutable(command: string): Promise<Executable> {
   return { file: command, argsPrefix: [] };
 }
 
-async function terminateProcessTree(child: ReturnType<typeof spawn>): Promise<void> {
+export async function terminateProcessTree(child: ReturnType<typeof spawn>): Promise<void> {
   if (!child.pid) {
     child.kill('SIGKILL');
     return;

@@ -15,6 +15,7 @@ function config(root: string) {
     publicUrl: 'https://bridge.example',
     readOnly: false,
     enableExec: false,
+    allowMutationsWithReadScope: false,
     allowedOrigins: ['https://chat.example'],
     allowedCommands: ['node', 'npm'],
     deniedCommands: ['cmd', 'powershell'],
@@ -259,7 +260,329 @@ describe('LocalBridge HTTP boundary', () => {
       const listPayload = await readRpcPayload(listed);
       assert.ok('result' in listPayload);
       assert.ok(JSON.stringify(listPayload).includes('list_files'));
+      assert.ok(JSON.stringify(listPayload).includes('get_project_context'));
+      assert.ok(!JSON.stringify(listPayload).includes('write_file'));
+      assert.ok(!JSON.stringify(listPayload).includes('update_project_context'));
     } finally {
+      await rm(temporaryRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('exposes mutation tools to read-scope clients when compatibility mode is enabled', async () => {
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-http-read-scope-writes-'));
+    try {
+      const workspaceRoot = join(temporaryRoot, 'workspace');
+      await mkdir(workspaceRoot);
+      const workspace = await createWorkspace(workspaceRoot);
+      const tokenStore = new OAuthTokenStore(join(temporaryRoot, 'tokens'));
+      const issued = await tokenStore.issue(
+        'https://client.example/metadata.json',
+        'https://bridge.example/mcp',
+        ['workspace:read'],
+      );
+      const http = createHttpApp({
+        config: { ...config(workspaceRoot), allowMutationsWithReadScope: true },
+        workspace,
+        tokenStore,
+        stateDirectory: join(temporaryRoot, 'state'),
+      });
+      const headers = {
+        host: 'bridge.example',
+        authorization: `Bearer ${issued.access_token}`,
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+      };
+
+      const initialized = await http.app.request('/mcp', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'initialize',
+          params: {
+            protocolVersion: '2025-11-25',
+            capabilities: {},
+            clientInfo: { name: 'gemini-compatibility-test', version: '1.0.0' },
+          },
+        }),
+      });
+      assert.equal(initialized.status, 200, await initialized.clone().text());
+
+      const listed = await http.app.request('/mcp', {
+        method: 'POST',
+        headers: { ...headers, 'mcp-protocol-version': '2025-11-25' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }),
+      });
+      assert.equal(listed.status, 200, await listed.clone().text());
+      const listPayload = await readRpcPayload(listed);
+      const listResult = listPayload['result'];
+      assert.ok(listResult !== null && typeof listResult === 'object');
+      const tools = (listResult as Record<string, unknown>)['tools'];
+      assert.ok(Array.isArray(tools));
+      const names = tools.map((tool: unknown) => {
+        assert.ok(tool !== null && typeof tool === 'object');
+        return (tool as Record<string, unknown>)['name'];
+      });
+      assert.equal(names.length, 23);
+      assert.ok(names.includes('list_files'));
+      assert.ok(names.includes('get_project_context'));
+      assert.ok(names.includes('write_file'));
+      assert.ok(names.includes('update_project_context'));
+      assert.ok(names.includes('edit_file'));
+      assert.ok(names.includes('delete_file'));
+      assert.ok(!names.includes('run_command'));
+      assert.ok(!names.includes('run_tests'));
+      assert.ok(!names.includes('read_terminal'));
+      assert.ok(!names.includes('lsp_document_symbols'));
+      assert.ok(!names.includes('get_active_editor'));
+      assert.ok(!names.includes('start_process'));
+      assert.ok(!names.includes('http_request'));
+      await http.close();
+    } finally {
+      await rm(temporaryRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps read-only mode authoritative over read-scope mutation compatibility', async () => {
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-http-read-only-'));
+    try {
+      const workspaceRoot = join(temporaryRoot, 'workspace');
+      await mkdir(workspaceRoot);
+      const workspace = await createWorkspace(workspaceRoot);
+      const tokenStore = new OAuthTokenStore(join(temporaryRoot, 'tokens'));
+      const issued = await tokenStore.issue(
+        'https://client.example/metadata.json',
+        'https://bridge.example/mcp',
+        ['workspace:read'],
+      );
+      const http = createHttpApp({
+        config: { ...config(workspaceRoot), readOnly: true, allowMutationsWithReadScope: true },
+        workspace,
+        tokenStore,
+        stateDirectory: join(temporaryRoot, 'state'),
+      });
+      const headers = {
+        host: 'bridge.example',
+        authorization: `Bearer ${issued.access_token}`,
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+      };
+
+      const initialized = await http.app.request('/mcp', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'initialize',
+          params: {
+            protocolVersion: '2025-11-25',
+            capabilities: {},
+            clientInfo: { name: 'read-only-policy-test', version: '1.0.0' },
+          },
+        }),
+      });
+      assert.equal(initialized.status, 200, await initialized.clone().text());
+
+      const listed = await http.app.request('/mcp', {
+        method: 'POST',
+        headers: { ...headers, 'mcp-protocol-version': '2025-11-25' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }),
+      });
+      assert.equal(listed.status, 200, await listed.clone().text());
+      const listPayload = await readRpcPayload(listed);
+      const serialized = JSON.stringify(listPayload);
+      assert.ok(serialized.includes('list_files'));
+      assert.ok(serialized.includes('get_project_context'));
+      assert.ok(!serialized.includes('write_file'));
+      assert.ok(!serialized.includes('update_project_context'));
+      await http.close();
+    } finally {
+      await rm(temporaryRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('exposes command and managed-process tools only to exec-scope clients when execution is enabled', async () => {
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-http-exec-tools-'));
+    let http: ReturnType<typeof createHttpApp> | undefined;
+    try {
+      const workspaceRoot = join(temporaryRoot, 'workspace');
+      await mkdir(workspaceRoot);
+      const workspace = await createWorkspace(workspaceRoot);
+      const tokenStore = new OAuthTokenStore(join(temporaryRoot, 'tokens'));
+      const issued = await tokenStore.issue(
+        'https://client.example/metadata.json',
+        'https://bridge.example/mcp',
+        ['workspace:read', 'workspace:exec'],
+      );
+      http = createHttpApp({
+        config: { ...config(workspaceRoot), enableExec: true },
+        workspace,
+        tokenStore,
+        stateDirectory: join(temporaryRoot, 'state'),
+      });
+      const headers = {
+        host: 'bridge.example',
+        authorization: `Bearer ${issued.access_token}`,
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+      };
+
+      const initialized = await http.app.request('/mcp', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'initialize',
+          params: {
+            protocolVersion: '2025-11-25',
+            capabilities: {},
+            clientInfo: { name: 'exec-tools-test', version: '1.0.0' },
+          },
+        }),
+      });
+      assert.equal(initialized.status, 200, await initialized.clone().text());
+
+      const listed = await http.app.request('/mcp', {
+        method: 'POST',
+        headers: { ...headers, 'mcp-protocol-version': '2025-11-25' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }),
+      });
+      assert.equal(listed.status, 200, await listed.clone().text());
+      const payload = await readRpcPayload(listed);
+      const result = payload['result'];
+      assert.ok(result !== null && typeof result === 'object');
+      const tools = (result as Record<string, unknown>)['tools'];
+      assert.ok(Array.isArray(tools));
+      const names = tools.map((tool: unknown) => {
+        assert.ok(tool !== null && typeof tool === 'object');
+        return (tool as Record<string, unknown>)['name'];
+      });
+      for (const name of [
+        'run_command',
+        'run_tests',
+        'start_process',
+        'read_process_output',
+        'send_process_input',
+        'stop_process',
+        'list_processes',
+        'read_terminal',
+        'list_local_servers',
+        'http_request',
+      ]) assert.ok(names.includes(name), `Expected ${name} to be registered.`);
+      assert.equal(names.length, 23);
+      assert.ok(names.includes('get_project_context'));
+      assert.ok(!names.includes('update_project_context'));
+      const terminalCall = await http.app.request('/mcp', {
+        method: 'POST',
+        headers: { ...headers, 'mcp-protocol-version': '2025-11-25' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 3,
+          method: 'tools/call',
+          params: { name: 'read_terminal', arguments: {} },
+        }),
+      });
+      assert.equal(terminalCall.status, 200, await terminalCall.clone().text());
+      const terminalPayload = await readRpcPayload(terminalCall);
+      assert.ok('result' in terminalPayload);
+      assert.match(JSON.stringify(terminalPayload), /No LocalBridge-managed process output/);
+    } finally {
+      await http?.close();
+      await rm(temporaryRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('registers VS Code tools only when an extension-host registrar is supplied', async () => {
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-http-editor-tools-'));
+    let http: ReturnType<typeof createHttpApp> | undefined;
+    try {
+      const workspaceRoot = join(temporaryRoot, 'workspace');
+      await mkdir(workspaceRoot);
+      const workspace = await createWorkspace(workspaceRoot);
+      const tokenStore = new OAuthTokenStore(join(temporaryRoot, 'tokens'));
+      const issued = await tokenStore.issue(
+        'https://client.example/metadata.json',
+        'https://bridge.example/mcp',
+        ['workspace:read'],
+      );
+      http = createHttpApp({
+        config: config(workspaceRoot),
+        workspace,
+        tokenStore,
+        stateDirectory: join(temporaryRoot, 'state'),
+        editorToolRegistrar: (server, selectedWorkspace) => {
+          assert.equal(selectedWorkspace.root, workspace.root);
+          server.registerTool(
+            'vscode_probe',
+            {
+              title: 'Test VS Code extension-host registration',
+              description: 'A test-only tool proving the extension registrar is injected.',
+              inputSchema: undefined,
+              annotations: {
+                title: 'VS Code test probe',
+                readOnlyHint: true,
+                destructiveHint: false,
+                idempotentHint: true,
+                openWorldHint: false,
+              },
+            },
+            async () => ({
+              structuredContent: { extensionHost: true },
+              content: [{ type: 'text' as const, text: 'VS Code registrar active.' }],
+            }),
+          );
+        },
+      });
+      const headers = {
+        host: 'bridge.example',
+        authorization: `Bearer ${issued.access_token}`,
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+      };
+
+      const initialized = await http.app.request('/mcp', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'initialize',
+          params: {
+            protocolVersion: '2025-11-25',
+            capabilities: {},
+            clientInfo: { name: 'extension-host-test', version: '1.0.0' },
+          },
+        }),
+      });
+      assert.equal(initialized.status, 200, await initialized.clone().text());
+
+      const listed = await http.app.request('/mcp', {
+        method: 'POST',
+        headers: { ...headers, 'mcp-protocol-version': '2025-11-25' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }),
+      });
+      assert.equal(listed.status, 200, await listed.clone().text());
+      const listPayload = await readRpcPayload(listed);
+      assert.ok(JSON.stringify(listPayload).includes('vscode_probe'));
+
+      const called = await http.app.request('/mcp', {
+        method: 'POST',
+        headers: { ...headers, 'mcp-protocol-version': '2025-11-25' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 3,
+          method: 'tools/call',
+          params: { name: 'vscode_probe', arguments: {} },
+        }),
+      });
+      assert.equal(called.status, 200, await called.clone().text());
+      const callPayload = await readRpcPayload(called);
+      assert.match(JSON.stringify(callPayload), /VS Code registrar active/);
+    } finally {
+      await http?.close();
       await rm(temporaryRoot, { recursive: true, force: true });
     }
   });

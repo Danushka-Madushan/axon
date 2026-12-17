@@ -20,6 +20,7 @@ function createConfig(root: string) {
     publicUrl: 'https://bridge.example',
     readOnly: false,
     enableExec: false,
+    allowMutationsWithReadScope: false,
     allowedOrigins: [],
     allowedCommands: ['node', 'npm'],
     deniedCommands: ['cmd', 'powershell'],
@@ -105,11 +106,13 @@ describe('LocalBridge OAuth authorization server', () => {
       });
 
       const { verifier, challenge } = pkce();
+      // Some OAuth clients, including Gemini, send long URL-safe state values.
+      const state = randomBytes(768).toString('base64url');
       const authorizeUrl = new URL('/authorize', 'http://localhost');
       authorizeUrl.searchParams.set('client_id', clientId);
       authorizeUrl.searchParams.set('redirect_uri', redirectUri);
       authorizeUrl.searchParams.set('response_type', 'code');
-      authorizeUrl.searchParams.set('state', 'csrf-state-123');
+      authorizeUrl.searchParams.set('state', state);
       authorizeUrl.searchParams.set('resource', resource);
       authorizeUrl.searchParams.set('scope', 'workspace:read workspace:write offline_access');
       authorizeUrl.searchParams.set('code_challenge', challenge);
@@ -119,7 +122,7 @@ describe('LocalBridge OAuth authorization server', () => {
       assert.equal(authorizeResponse.status, 302);
       const redirect = new URL(authorizeResponse.headers.get('location') ?? '');
       assert.equal(redirect.origin + redirect.pathname, redirectUri);
-      assert.equal(redirect.searchParams.get('state'), 'csrf-state-123');
+      assert.equal(redirect.searchParams.get('state'), state);
       assert.equal(approvalRequests.length, 1);
       const code = redirect.searchParams.get('code');
       assert.ok(code);

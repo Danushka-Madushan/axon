@@ -11,6 +11,7 @@ import { OAuthTokenStore } from './token-store.js';
 
 const ALLOWED_SCOPES = new Set(['workspace:read', 'workspace:write', 'workspace:exec', 'offline_access']);
 const AUTH_CODE_LIFETIME_MS = 5 * 60 * 1000;
+const MAX_OAUTH_STATE_LENGTH = 4_096;
 const MAX_FORM_BYTES = 8 * 1024;
 const MAX_REGISTRATION_BYTES = 8 * 1024;
 const CODE_VERIFIER_PATTERN = /^[A-Za-z0-9\-._~]{43,128}$/;
@@ -283,7 +284,9 @@ export function createOAuthRouter(options: OAuthServerOptions): Hono {
     }
     const responseMode = one(query, 'response_mode');
     if (responseMode !== null && responseMode !== 'query') return errorResponse('unsupported_response_mode', 'Only the query response mode is supported.');
-    if (state.length > 512 || !/^[A-Za-z0-9\-._~]+$/.test(state)) return errorResponse('invalid_request', 'state is invalid or too long.');
+    if (state.length > MAX_OAUTH_STATE_LENGTH || !/^[A-Za-z0-9\-._~]+$/.test(state)) {
+      return errorResponse('invalid_request', 'state is invalid or too long.');
+    }
     if (challengeMethod !== 'S256' || !/^[A-Za-z0-9_-]{43}$/.test(challenge)) return errorResponse('invalid_request', 'code_challenge_method must be S256 with a valid base64url challenge.');
     if (!rateLimit('authorize:global', 60, 5 * 60 * 1000) ||
       !rateLimit(`authorize:${hash(clientId)}`, 12, 5 * 60 * 1000)) {
@@ -310,9 +313,12 @@ export function createOAuthRouter(options: OAuthServerOptions): Hono {
     }
 
     const redirectHost = new URL(redirectUri).hostname;
+    const readScopeMutationNotice = options.config.allowMutationsWithReadScope && !scopes.includes('workspace:write')
+      ? ' This client may also invoke workspace file mutations and shared project-context updates, but every update requires a separate local owner approval.'
+      : '';
     const accepted = await approval.confirm({
       action: 'oauth_authorize',
-      summary: `Allow ${metadata.client_name} (${clientId}) to connect to workspace "${options.config.root}" with scopes: ${scopes.join(', ')}. Redirect host: ${redirectHost}.`,
+      summary: `Allow ${metadata.client_name} (${clientId}) to connect to workspace "${options.config.root}" with scopes: ${scopes.join(', ')}.${readScopeMutationNotice} Redirect host: ${redirectHost}.`,
       paths: ['(workspace access)', redirectUri],
       undoable: true,
       warning: 'This grants the remote AI client access to your local workspace through LocalBridge.',
