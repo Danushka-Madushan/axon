@@ -45,7 +45,7 @@ export class UndoJournal {
   private loaded: JournalDocument | undefined;
   private queue: Promise<void> = Promise.resolve();
 
-  public constructor(workspaceRoot: string, stateDirectory = join(homedir(), '.localbridge', 'journal')) {
+  public constructor(workspaceRoot: string, stateDirectory = join(homedir(), '.mcp-io', 'journal')) {
     this.directory = join(stateDirectory, hashRoot(workspaceRoot));
     this.filePath = join(this.directory, 'journal.json');
   }
@@ -145,7 +145,7 @@ export class UndoJournal {
       if (isNodeError(error) && error.code === 'ENOENT') {
         this.loaded = { version: 1, steps: [] };
       } else {
-        throw new Error('The LocalBridge undo journal could not be read safely. It was not modified.', { cause: error });
+        throw new Error('The MCP-IO undo journal could not be read safely. It was not modified.', { cause: error });
       }
     }
     return this.loaded;

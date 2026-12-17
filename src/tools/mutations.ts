@@ -128,7 +128,7 @@ function sha256(buffer: Buffer): string {
 
 function decodeUtf8(buffer: Buffer): string {
   if (buffer.includes(0)) {
-    throw new Error('The target is binary; LocalBridge only mutates UTF-8 text files.');
+    throw new Error('The target is binary; MCP-IO only mutates UTF-8 text files.');
   }
   try {
     return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buffer);
@@ -156,7 +156,7 @@ function preserveTextFormat(original: Buffer, replacement: string): string {
 }
 
 async function atomicReplace(path: string, content: Buffer, mode: number): Promise<void> {
-  const temporaryPath = join(dirname(path), `.localbridge-${randomUUID()}.tmp`);
+  const temporaryPath = join(dirname(path), `.mcp-io-${randomUUID()}.tmp`);
   try {
     await writeFile(temporaryPath, content, { flag: 'wx', mode });
     if (process.platform !== 'win32') {
@@ -170,7 +170,7 @@ async function atomicReplace(path: string, content: Buffer, mode: number): Promi
 }
 
 async function atomicCreate(path: string, content: Buffer, mode = 0o600): Promise<void> {
-  const temporaryPath = join(dirname(path), `.localbridge-${randomUUID()}.tmp`);
+  const temporaryPath = join(dirname(path), `.mcp-io-${randomUUID()}.tmp`);
   try {
     await writeFile(temporaryPath, content, { flag: 'wx', mode });
     if (process.platform !== 'win32') {
@@ -660,7 +660,7 @@ export async function moveWorkspacePath(context: MutationContext, input: z.infer
 
     try {
       await lstat(destinationAbsolute);
-      throw new Error('The destination already exists. LocalBridge never silently overwrites move destinations.');
+      throw new Error('The destination already exists. MCP-IO never silently overwrites move destinations.');
     } catch (error) {
       if (!isNodeError(error) || error.code !== 'ENOENT') throw error;
     }
@@ -768,10 +768,10 @@ async function captureAndValidateJournalAfter(workspace: Workspace, step: Journa
   for (const entry of step.files) {
     const state = await readCurrentPathState(workspace, entry.path, entry.kind);
     if (state.exists !== entry.afterExists) {
-      throw new Error(`Undo conflict: ${entry.path} no longer has the state recorded by the last LocalBridge operation.`);
+      throw new Error(`Undo conflict: ${entry.path} no longer has the state recorded by the last MCP-IO operation.`);
     }
     if (entry.kind === 'file' && state.exists && state.content && sha256(state.content) !== entry.afterHash) {
-      throw new Error(`Undo conflict: ${entry.path} has changed since the last LocalBridge operation. It was not modified.`);
+      throw new Error(`Undo conflict: ${entry.path} has changed since the last MCP-IO operation. It was not modified.`);
     }
     if (entry.kind === 'directory' && state.exists) {
       const absolutePath = await resolveWorkspacePath(workspace, entry.path, { operation: 'write', mustExist: true });
@@ -833,7 +833,7 @@ async function applyPathStates(workspace: Workspace, states: readonly CurrentPat
 export async function undoWorkspaceEdit(context: MutationContext) {
   return withWorkspaceMutationLock(context.workspace, async () => {
     const step = await context.journal.latest();
-    if (!step) throw new Error('There are no LocalBridge file changes available to undo.');
+    if (!step) throw new Error('There are no MCP-IO file changes available to undo.');
     if (!step.undoable) {
       throw new Error(`The latest operation (${step.action}) cannot be undone. ${step.reason ?? 'Its snapshot is unavailable.'}`);
     }
@@ -843,7 +843,7 @@ export async function undoWorkspaceEdit(context: MutationContext) {
     const fingerprint = approvalFingerprint({ action: 'undo_edit', journalId: step.id, paths: step.files.map((entry) => entry.path) });
     const grant = await context.approval.request({
       action: 'undo_edit',
-      summary: `Undo the most recent LocalBridge operation: ${step.action}.`,
+      summary: `Undo the most recent MCP-IO operation: ${step.action}.`,
       paths: step.files.map((entry) => entry.path),
       undoable: true,
     }, fingerprint);

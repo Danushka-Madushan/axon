@@ -22,7 +22,7 @@ interface PendingApproval {
 
 /**
  * Uses the terminal when available and otherwise waits for an explicit
- * decision on LocalBridge's loopback-only approval page. The HTTP layer must
+ * decision on MCP-IO's loopback-only approval page. The HTTP layer must
  * enforce loopback Host/Origin checks before exposing this broker's methods.
  */
 export class LocalApprovalBroker implements ApprovalProvider {
@@ -51,7 +51,7 @@ export class LocalApprovalBroker implements ApprovalProvider {
         resolve,
         timer,
       });
-      process.stderr.write(`[LocalBridge] Local approval required. Open ${this.approvalUrl} on this computer.\n`);
+      process.stderr.write(`[MCP-IO] Local approval required. Open ${this.approvalUrl} on this computer.\n`);
     });
   }
 
@@ -130,7 +130,7 @@ export class TerminalApprovalProvider implements ApprovalProvider {
     const readline = createInterface({ input: stdin, output: stdout });
     const details = [
       '',
-      `LocalBridge approval required: ${request.action}`,
+      `MCP-IO approval required: ${request.action}`,
       request.summary,
       `Paths: ${request.paths.slice(0, 20).join(', ') || '(none)'}${request.paths.length > 20 ? ` (+${request.paths.length - 20} more)` : ''}`,
       request.undoable ? 'Undo snapshot: available' : 'Undo snapshot: unavailable',
@@ -164,7 +164,7 @@ export class ApprovalService {
 
   public async request(request: ApprovalRequest, fingerprint: string): Promise<ApprovalGrant> {
     if (this.options.readOnly) {
-      throw new ApprovalDeniedError('Workspace mutations are disabled because LocalBridge is in read-only mode.');
+      throw new ApprovalDeniedError('Workspace mutations are disabled because MCP-IO is in read-only mode.');
     }
 
     const approved = await this.provider.confirm(request);

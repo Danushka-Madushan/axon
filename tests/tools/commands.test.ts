@@ -9,7 +9,7 @@ import { runCommandInputSchema, runWorkspaceCommand, type CommandContext } from 
 
 describe('approved command runner', () => {
   it('runs a direct executable with an argument array and bounded result metadata', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-command-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-command-'));
     try {
       const workspace = await createWorkspace(temporaryRoot);
       const requests: ApprovalRequest[] = [];
@@ -45,7 +45,7 @@ describe('approved command runner', () => {
   });
 
   it('does not run commands when ENABLE_EXEC is disabled', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-command-disabled-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-command-disabled-'));
     try {
       const workspace = await createWorkspace(temporaryRoot);
       let approvals = 0;
@@ -65,7 +65,7 @@ describe('approved command runner', () => {
   });
 
   it('rejects shells and executables outside the configured allowlist', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-command-policy-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-command-policy-'));
     try {
       const workspace = await createWorkspace(temporaryRoot);
       const context: CommandContext = {
@@ -84,7 +84,7 @@ describe('approved command runner', () => {
   });
 
   it('locks the working directory to an existing directory inside the workspace', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-command-cwd-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-command-cwd-'));
     try {
       const workspaceRoot = join(temporaryRoot, 'workspace');
       await mkdir(workspaceRoot);
@@ -105,9 +105,9 @@ describe('approved command runner', () => {
   });
 
   it('scrubs secret environment variables and caps standard output', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-command-output-'));
-    const previousSecret = process.env['LOCALBRIDGE_TEST_SECRET'];
-    process.env['LOCALBRIDGE_TEST_SECRET'] = 'must-not-propagate';
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-command-output-'));
+    const previousSecret = process.env['MCP_IO_TEST_SECRET'];
+    process.env['MCP_IO_TEST_SECRET'] = 'must-not-propagate';
     try {
       const workspace = await createWorkspace(temporaryRoot);
       const context: CommandContext = {
@@ -120,21 +120,21 @@ describe('approved command runner', () => {
       };
       const output = await runWorkspaceCommand(context, {
         command: 'node',
-        args: ['-e', "process.stdout.write(JSON.stringify({secret:process.env.LOCALBRIDGE_TEST_SECRET||null}));process.stdout.write('x'.repeat(50000))"],
+        args: ['-e', "process.stdout.write(JSON.stringify({secret:process.env.MCP_IO_TEST_SECRET||null}));process.stdout.write('x'.repeat(50000))"],
         cwd: '.',
       });
       assert.match(output.stdout, /"secret":null/);
       assert.equal(Buffer.byteLength(output.stdout), 32 * 1024);
       assert.equal(output.stdoutTruncated, true);
     } finally {
-      if (previousSecret === undefined) delete process.env['LOCALBRIDGE_TEST_SECRET'];
-      else process.env['LOCALBRIDGE_TEST_SECRET'] = previousSecret;
+      if (previousSecret === undefined) delete process.env['MCP_IO_TEST_SECRET'];
+      else process.env['MCP_IO_TEST_SECRET'] = previousSecret;
       await rm(temporaryRoot, { recursive: true, force: true });
     }
   });
 
   it('terminates a child on timeout and returns a timeout result', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'localbridge-command-timeout-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-command-timeout-'));
     try {
       const workspace = await createWorkspace(temporaryRoot);
       const context: CommandContext = {

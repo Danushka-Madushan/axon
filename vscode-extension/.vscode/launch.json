@@ -2,7 +2,7 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Run LocalBridge Extension",
+      "name": "Run MCP-IO Extension",
       "type": "extensionHost",
       "request": "launch",
       "args": [
@@ -11,7 +11,7 @@
       "outFiles": [
         "${workspaceFolder}/dist/**/*.js"
       ],
-      "preLaunchTask": "npm: compile"
+      "preLaunchTask": "Build MCP-IO + VS Code extension"
     }
   ]
 }

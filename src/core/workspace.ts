@@ -92,7 +92,7 @@ export async function resolveWorkspacePath(
   }
 
   if (operation === 'write' && isProtectedWritePath(relativePath)) {
-    throw new WorkspaceError('PROTECTED_PATH', 'LocalBridge state and Git metadata are not writable through workspace tools.');
+    throw new WorkspaceError('PROTECTED_PATH', 'MCP-IO state and Git metadata are not writable through workspace tools.');
   }
 
   let current = workspace.root;

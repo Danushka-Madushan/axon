@@ -81,7 +81,7 @@ async function fetchPinnedHttps(url: URL): Promise<Buffer> {
 
     const req = httpsRequest(url, {
       method: 'GET',
-      headers: { accept: 'application/json', 'user-agent': 'LocalBridge/0.1' },
+      headers: { accept: 'application/json', 'user-agent': 'MCP-IO/0.1' },
       lookup: pinnedLookup,
       servername: isIP(hostname) ? undefined : hostname,
       rejectUnauthorized: true,
@@ -158,7 +158,7 @@ export async function resolveClientMetadata(clientId: string): Promise<ClientMet
     throw new Error('Client metadata does not permit the code response type.');
   }
   if (metadata.token_endpoint_auth_method && metadata.token_endpoint_auth_method !== 'none') {
-    throw new Error('LocalBridge currently supports public clients using token_endpoint_auth_method=none.');
+    throw new Error('MCP-IO currently supports public clients using token_endpoint_auth_method=none.');
   }
   for (const redirectUri of metadata.redirect_uris) validateRedirectUri(redirectUri);
 

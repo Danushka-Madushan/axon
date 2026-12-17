@@ -54,7 +54,7 @@ async function waitFor(
 
 describe('managed workspace processes', () => {
   it('starts an allowlisted child, captures bounded output and reports its lifecycle', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'localbridge-process-start-'));
+    const root = await mkdtemp(join(tmpdir(), 'mcp-io-process-start-'));
     const requests: ApprovalRequest[] = [];
     const manager = await createManager(root, { approvalRequests: requests });
     try {
@@ -81,7 +81,7 @@ describe('managed workspace processes', () => {
   });
 
   it('rejects disabled operations and refuses process IDs from another manager', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'localbridge-process-disabled-'));
+    const root = await mkdtemp(join(tmpdir(), 'mcp-io-process-disabled-'));
     const disabled = await createManager(root, { enabled: false });
     const enabled = await createManager(root);
     try {
@@ -100,7 +100,7 @@ describe('managed workspace processes', () => {
   });
 
   it('shows and approves the exact stdin payload before sending it', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'localbridge-process-stdin-'));
+    const root = await mkdtemp(join(tmpdir(), 'mcp-io-process-stdin-'));
     const requests: ApprovalRequest[] = [];
     const manager = await createManager(root, { approvalRequests: requests });
     try {
@@ -123,7 +123,7 @@ describe('managed workspace processes', () => {
   });
 
   it('stops only its own process and clears every managed process on shutdown', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'localbridge-process-stop-'));
+    const root = await mkdtemp(join(tmpdir(), 'mcp-io-process-stop-'));
     const manager = await createManager(root);
     try {
       const started = await manager.start({
@@ -154,7 +154,7 @@ describe('managed workspace processes', () => {
   });
 
   it('keeps only the most recent output bytes and marks truncated streams', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'localbridge-process-output-'));
+    const root = await mkdtemp(join(tmpdir(), 'mcp-io-process-output-'));
     const manager = await createManager(root);
     try {
       const started = await manager.start({
@@ -174,7 +174,7 @@ describe('managed workspace processes', () => {
   });
 
   it('re-checks the active process cap after concurrent approvals', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'localbridge-process-cap-'));
+    const root = await mkdtemp(join(tmpdir(), 'mcp-io-process-cap-'));
     const manager = await createManager(root);
     try {
       const starts = await Promise.allSettled(Array.from({ length: 9 }, () => manager.start({
@@ -195,7 +195,7 @@ describe('managed workspace processes', () => {
   });
 
   it('discovers a server announced by a managed process and makes approved loopback requests', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'localbridge-process-http-'));
+    const root = await mkdtemp(join(tmpdir(), 'mcp-io-process-http-'));
     const requests: ApprovalRequest[] = [];
     const manager = await createManager(root, { approvalRequests: requests });
     try {
@@ -246,7 +246,7 @@ describe('managed workspace processes', () => {
   });
 
   it('recognizes a development server owned by a child of a managed npm process', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'localbridge-process-child-server-'));
+    const root = await mkdtemp(join(tmpdir(), 'mcp-io-process-child-server-'));
     const manager = await createManager(root);
     try {
       const serverCode = [
@@ -272,7 +272,7 @@ describe('managed workspace processes', () => {
   });
 
   it('blocks off-loopback, untracked, self-server and redirected HTTP requests', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'localbridge-process-http-policy-'));
+    const root = await mkdtemp(join(tmpdir(), 'mcp-io-process-http-policy-'));
     const manager = await createManager(root);
     try {
       await assert.rejects(manager.requestLocal({
@@ -284,7 +284,7 @@ describe('managed workspace processes', () => {
         method: 'GET',
         url: 'http://127.0.0.1:3000/',
         headers: {},
-      }), /invalid or belongs to LocalBridge/i);
+      }), /invalid or belongs to MCP-IO/i);
       await assert.rejects(manager.requestLocal({
         method: 'GET',
         url: 'http://127.0.0.1:54321/',
@@ -302,7 +302,7 @@ describe('managed workspace processes', () => {
   });
 
   it('revalidates the managed server after approval before sending an HTTP request', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'localbridge-process-http-rebind-'));
+    const root = await mkdtemp(join(tmpdir(), 'mcp-io-process-http-rebind-'));
     let manager: ProcessManager | undefined;
     let managedProcessId: string | undefined;
     let targetPort: number | undefined;
@@ -360,7 +360,7 @@ describe('managed workspace processes', () => {
   });
 
   it('does not follow local HTTP redirects', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'localbridge-process-http-redirect-'));
+    const root = await mkdtemp(join(tmpdir(), 'mcp-io-process-http-redirect-'));
     const manager = await createManager(root);
     try {
       const code = [

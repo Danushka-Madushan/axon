@@ -1,52 +1,88 @@
-# LocalBridge VS Code Extension
+# MCP-IO for VS Code
 
-This package runs the LocalBridge MCP HTTP server from the VS Code extension host and adds the VS Code-only tools:
+MCP-IO for VS Code runs the MCP-IO server inside the VS Code extension host and adds editor and language-service tools. It includes a sidebar Control Center for managing the server without using a terminal.
 
-- `lsp_document_symbols`
-- `lsp_go_to_definition`
-- `lsp_find_references`
-- `lsp_hover`
-- `get_active_editor`
-- `get_diagnostics`
+> **Preview:** The extension is not currently published in the Visual Studio Marketplace. The instructions below run it from this repository in an Extension Development Host.
 
-The standalone LocalBridge package does not import VS Code or register these tools. They are injected only by this extension while it is running inside VS Code.
+## What the Control Center does
 
-## Development build
+Open the MCP-IO icon in the Activity Bar to access these sections:
 
-From the repository root:
+- **Overview:** See the server state and selected workspace, and start or stop the server.
+- **Connections:** View and copy the local and public MCP endpoint details for your tunnel configuration.
+- **Approvals:** Review individual pending operations and approve or deny them. Dismissing the view does not approve a request.
+- **Settings:** Configure the port, public HTTPS origin, read-only mode, execution policy, command timeout and command allow/deny lists.
+
+## Run the extension from source
+
+Requirements: Node.js 20 or newer, npm and VS Code `1.125.0` or newer.
+
+Clone the repository and build both packages from the repository root:
 
 ```powershell
-npm run build
+git clone https://github.com/Danushka-Madushan/mcp-io.git
+Set-Location mcp-io
+npm install
 npm install --prefix vscode-extension
+npm run check
 npm run build:vscode
 ```
 
-Then open the `vscode-extension` folder in VS Code and press **F5** to launch the Extension Development Host using the included launch configuration. To package it for distribution, use `vsce package` after the package has been reviewed.
+Open the `vscode-extension` folder in VS Code and press **F5**. This starts an Extension Development Host with MCP-IO loaded. Open a project folder in that new window, then select the MCP-IO icon in the Activity Bar.
 
-## Configure
+## Connect a remote MCP client
 
-Set these values in VS Code User or Workspace Settings:
+1. Open your project folder in the Extension Development Host.
+2. Open MCP-IO's **Settings** section and enter a stable public HTTPS origin, such as `https://mcp.example.com`. Enter the origin only, without `/mcp` or another path.
+3. Review the port and security settings. Command execution is disabled by default.
+4. Start the server from **Overview**.
+5. Configure your HTTPS tunnel separately to forward the public origin to the local target shown in **Connections** (normally `http://127.0.0.1:3000`). Preserve request paths.
+6. Add the public MCP endpoint shown in the sidebar to your MCP client and complete OAuth authorization.
 
-- `localbridge.publicUrl`: the stable HTTPS origin used for OAuth.
-- `localbridge.port`: the loopback port the tunnel forwards to (default 3000).
-- `localbridge.readOnly`: disable all write and execution capabilities.
-- `localbridge.allowMutationsWithReadScope`: permit read-scope clients such as Gemini to see file mutation tools; every mutation still requires a local approval.
-- `localbridge.enableExec`: disabled by default. When enabled, a client must also receive `workspace:exec`, and the owner must approve sensitive operations.
+MCP-IO does not install, start or configure Cloudflare Tunnel, ngrok or another tunnel provider. Keep the VS Code window, server and tunnel running while using the connection.
 
-The extension does not start or configure Cloudflare Tunnel/ngrok. Configure your tunnel separately so the public HTTPS origin forwards to `http://127.0.0.1:<port>`.
+## Settings
 
-Use the commands **LocalBridge: Start MCP Server**, **LocalBridge: Stop MCP Server**, and **LocalBridge: Show Server Status**.
+The extension contributes these VS Code User settings:
 
-## Local approvals
+| Setting | Default | Purpose |
+|---|---:|---|
+| `mcp-io.port` | `3000` | Local loopback HTTP port. |
+| `mcp-io.publicUrl` | Empty | Stable public HTTPS origin used for OAuth. |
+| `mcp-io.readOnly` | `false` | Disable mutation and execution capabilities. |
+| `mcp-io.enableExec` | `false` | Enable command and managed-process tools on the server. |
+| `mcp-io.allowMutationsWithReadScope` | `false` | Expose mutations to read-scope clients; local approval is still required. |
+| `mcp-io.allowedCommands` | `node`, `npm`, `python`, `python3`, `git`, `pytest` | Executable names permitted when execution is enabled. |
+| `mcp-io.deniedCommands` | Shells and command wrappers | Additional executable names denied by policy. |
+| `mcp-io.commandTimeoutMs` | `30000` | Default finite-command timeout, in milliseconds. |
 
-VS Code-hosted approvals appear in a modal confirmation showing the complete operation summary, paths and warning. Each operation is denied when dismissed, when VS Code closes the server, or after 60 seconds. Approval applies to the displayed operation only.
+The Control Center saves these settings to VS Code User settings. Workspace-level overrides can take precedence, so remove conflicting overrides if the sidebar reports that a setting cannot be changed effectively. Changes to a running server require a restart.
 
-## Workspace boundary
+## Commands
 
-Choose the folder the remote client is allowed to access when starting the server. Editor/LSP requests, active editor details and diagnostics are filtered to that selected workspace. Secret-like file paths and paths outside the selected workspace are omitted.
+These commands are also available from the Command Palette:
 
-`read_terminal` reports output only from processes started and tracked by LocalBridge. It does not read arbitrary integrated terminals or unrelated operating-system processes.
+- **MCP-IO: Start Server**
+- **MCP-IO: Stop Server**
+- **MCP-IO: Show Server Status**
 
-## Important execution warning
+## Workspace access and approvals
 
-Command execution and managed processes are not an operating-system sandbox. They run as the VS Code user and may access resources available to that account. Keep `localbridge.enableExec` disabled unless required and only expose a trusted workspace.
+The server exposes only the workspace folder selected when it starts. When VS Code has multiple workspace folders, choose which one MCP-IO may expose. Editor information, language-service requests and diagnostics are restricted to that workspace. Paths outside it and secret-like files are excluded.
+
+Protected changes and sensitive operations require an explicit local owner decision in the **Approvals** section. Each approval applies to one request. Pending requests expire after 60 seconds and are denied when the server stops or the extension deactivates.
+
+The `read_terminal` tool reports output only from processes started and tracked by MCP-IO. It does not inspect arbitrary integrated terminal tabs or unrelated operating-system processes.
+
+## Security warning
+
+Command execution and managed processes are **not an operating-system sandbox**. When enabled and approved, commands run with the permissions of the VS Code user and may access that account's files, credentials, processes and network resources. The executable allowlist is not a security boundary. Keep `mcp-io.enableExec` disabled unless it is needed, and connect only trusted clients to a workspace you are comfortable exposing.
+
+## Troubleshooting
+
+- **The client cannot connect:** Confirm the server is running, the tunnel forwards to the local port shown in **Connections**, and the public endpoint ends in `/mcp`.
+- **OAuth fails:** Confirm `mcp-io.publicUrl` exactly matches the tunnel's stable HTTPS origin. Do not include `/mcp` in the setting.
+- **Changes do not appear:** Restart MCP-IO after changing settings.
+- **A setting will not save:** Check for a workspace or workspace-folder override in VS Code Settings.
+
+For source development and automated checks, see the repository's [contributor guide](../CONTRIBUTING.md).
