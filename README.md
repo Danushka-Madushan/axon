@@ -14,7 +14,7 @@ The local MVP implementation is substantially in place:
 - Locally approved file creation, edits, moves, deletes and multi-file patches.
 - Atomic writes, expected-hash checks and an external bounded undo journal.
 - Optional command execution using direct argument arrays, an executable allowlist, a scrubbed environment, output caps and process timeout handling.
-- Managed child processes with bounded process counts/output, explicit owner approval, process-tree cleanup on shutdown, local development-server discovery, approved loopback HTTP requests and managed-process-only terminal output.
+- Managed child processes with bounded process counts/output, explicit owner approval, process-tree cleanup on shutdown, local development-server discovery that verifies listening PIDs against the managed process tree, post-approval revalidation, approved loopback HTTP requests and managed-process-only terminal output.
 - Workspace-specific shared project context stored outside the project tree, with a 32 KiB limit, credential-pattern checks, stale-hash protection and local approval for updates.
 - Optional VS Code extension host adapter for editor/LSP symbols, definitions, references, hovers, active-editor metadata and workspace diagnostics.
 - Stateless MCP HTTP handler, OAuth metadata and authorization-code flow, S256 PKCE, resource-bound tokens, refresh rotation and revocation.
@@ -178,20 +178,20 @@ The package is configured with a `localbridge` executable and a `prepack` build 
 
 ## Client compatibility matrix
 
-No external client OAuth/tool round-trip has been completed yet. The public Cloudflare route and protected-resource challenge are verified, but clients must complete their own OAuth flow before being marked supported. Plan and regional eligibility is also provider-specific:
+Gemini has completed the OAuth authorization and MCP tool-discovery flow through the named Cloudflare Tunnel. This confirms the connection path, but does not yet represent full acceptance of every tool or execution mode. ChatGPT and Claude have not been tested. Plan and regional eligibility is also provider-specific:
 
 | Client | Connection test | Plan / region requirement | Last tested |
 |---|---|---|---|
 | ChatGPT | Not tested | Custom MCP server connections require Business or Enterprise/Edu and are web-only; workspace/admin permissions apply. OpenAI currently lists no geo restriction. | — |
-| Google Gemini Apps | Not tested | Custom Connected Apps require a personal Google Account, age 18+, English, History on, and US availability. This feature is not currently available in Sri Lanka. | — |
+| Google Gemini Apps | OAuth authorization and MCP tool discovery tested; full tool-set acceptance pending | Custom Connected Apps have account, language, history and regional eligibility requirements; check Google's current availability for your account and location. | 2026-12-17 |
 | Claude | Not tested | Remote MCP connectors are available on Free, Pro, Max, Ultra, Team and Enterprise; Free is limited to one. Supports CIMD, DCR or a registered OAuth client. | — |
 
 Official client setup references: [ChatGPT custom MCP servers](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt), [Gemini custom Connected Apps](https://support.google.com/gemini/answer/17209137), and [Claude remote MCP connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
 
 ## Known verification gaps
 
-- The Cloudflare route has been verified to serve the live OAuth-protected `/mcp` endpoint; a full third-party OAuth and tool-call round-trip remains untested.
-- No client compatibility results recorded for ChatGPT, Gemini or Claude.
+- Gemini completed OAuth authorization and MCP tool discovery through the named Cloudflare Tunnel; full acceptance of file mutations, managed processes, localhost HTTP and VS Code tools remains pending.
+- ChatGPT and Claude have no recorded connection tests yet.
 - The full 2026-07-28 Conformance Suite is not yet passing; four stateless checks require diagnostic fixture tools, and the Windows conformance runner has a shutdown assertion.
 - Dynamic Client Registration is implemented as a bounded compatibility fallback; Client ID Metadata Documents remain preferred.
 - The future VS Code approval dialog/provider and the P2 process-management/LSP tools are not part of this standalone MVP.

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -200,6 +201,49 @@ describe('shared project context', () => {
         store.update({ content: 'before\0after', expectedHash: current.sha256 }),
         /NUL/i,
       );
+    } finally {
+      await rm(data.temporaryRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('reads legacy UTF-16LE project-context JSON written by Windows tools', async () => {
+    const data = await fixture();
+    try {
+      const directory = join(data.stateDirectory, 'project-context');
+      await mkdir(directory, { recursive: true });
+      const key = createHash('sha256').update(data.workspace.root).digest('hex').slice(0, 32);
+      const filePath = join(directory, `${key}.json`);
+      const serialized = JSON.stringify({
+        version: 1,
+        workspaceRoot: data.workspace.root,
+        updatedAt: null,
+        content: 'Legacy Windows project notes',
+      });
+      await writeFile(filePath, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(serialized, 'utf16le')]));
+
+      const output = await createStore(data.workspace.root, data.stateDirectory).get();
+      assert.equal(output.content, 'Legacy Windows project notes');
+      assert.equal(output.bytes, Buffer.byteLength(output.content, 'utf8'));
+    } finally {
+      await rm(data.temporaryRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('reports corrupt NUL-filled state without changing or deleting the original file', async () => {
+    const data = await fixture();
+    try {
+      const directory = join(data.stateDirectory, 'project-context');
+      await mkdir(directory, { recursive: true });
+      const key = createHash('sha256').update(data.workspace.root).digest('hex').slice(0, 32);
+      const filePath = join(directory, `${key}.json`);
+      const corruptBytes = Buffer.alloc(32);
+      await writeFile(filePath, corruptBytes, { mode: 0o600 });
+
+      await assert.rejects(
+        createStore(data.workspace.root, data.stateDirectory).get(),
+        /contains NUL bytes or an unsupported encoding/i,
+      );
+      assert.deepEqual(await readFile(filePath), corruptBytes);
     } finally {
       await rm(data.temporaryRoot, { recursive: true, force: true });
     }

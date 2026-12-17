@@ -6,7 +6,10 @@ import { z } from 'zod';
 import { ApprovalService, approvalFingerprint } from './approval.js';
 
 const MAX_PROJECT_CONTEXT_BYTES = 32 * 1024;
-const MAX_PERSISTED_BYTES = MAX_PROJECT_CONTEXT_BYTES + 4 * 1024;
+// Accept UTF-16LE/BE legacy JSON as well as UTF-8. Some Windows tools write
+// JSON as UTF-16 by default, which otherwise appears as NUL bytes when read
+// as UTF-8. The decoded context is still subject to the 32 KiB UTF-8 limit.
+const MAX_PERSISTED_BYTES = MAX_PROJECT_CONTEXT_BYTES * 2 + 4 * 1024;
 
 const persistedContextSchema = z.object({
   version: z.literal(1),
@@ -45,6 +48,42 @@ const secretPatterns: readonly { pattern: RegExp; label: string }[] = [
 
 function contentHash(content: string): string {
   return createHash('sha256').update(content, 'utf8').digest('hex');
+}
+
+function decodePersistedContext(bytes: Buffer): string {
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+    if ((bytes.length - 2) % 2 !== 0) {
+      throw new Error('The saved project context has an incomplete UTF-16LE code unit. The original file was left untouched.');
+    }
+    return bytes.subarray(2).toString('utf16le');
+  }
+  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+    if ((bytes.length - 2) % 2 !== 0) {
+      throw new Error('The saved project context has an incomplete UTF-16BE code unit. The original file was left untouched.');
+    }
+    const body = Buffer.from(bytes.subarray(2));
+    body.swap16();
+    return body.toString('utf16le');
+  }
+
+  // Also recognize BOM-less UTF-16 JSON objects, but do not guess for
+  // arbitrary binary files.
+  if (bytes.length >= 2 && bytes[0] === 0x7b && bytes[1] === 0x00) {
+    if (bytes.length % 2 !== 0) throw new Error('The saved project context has an incomplete UTF-16LE code unit. The original file was left untouched.');
+    return bytes.toString('utf16le');
+  }
+  if (bytes.length >= 2 && bytes[0] === 0x00 && bytes[1] === 0x7b) {
+    if (bytes.length % 2 !== 0) throw new Error('The saved project context has an incomplete UTF-16BE code unit. The original file was left untouched.');
+    const body = Buffer.from(bytes);
+    body.swap16();
+    return body.toString('utf16le');
+  }
+
+  if (bytes.includes(0)) {
+    throw new Error('The saved project context contains NUL bytes or an unsupported encoding. The original state file was left untouched; back it up before repairing or removing it locally.');
+  }
+  const utf8 = bytes.toString('utf8');
+  return utf8.startsWith('\uFEFF') ? utf8.slice(1) : utf8;
 }
 
 function validateContent(content: string): number {
@@ -200,9 +239,9 @@ export class ProjectContextStore {
       ) {
         throw new Error('The saved project-context file changed while opening it. Refusing to read it.');
       }
-      raw = await handle.readFile({ encoding: 'utf8' });
+      raw = decodePersistedContext(await handle.readFile());
     } catch (error) {
-      if (error instanceof Error && error.message.includes('changed while opening')) throw error;
+      if (error instanceof Error && /changed while opening|NUL bytes|UTF-16/i.test(error.message)) throw error;
       throw new Error('Could not read the saved project context. Check the LocalBridge state directory permissions.');
     } finally {
       await handle?.close().catch(() => undefined);

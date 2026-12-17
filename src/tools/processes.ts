@@ -1,8 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { connect } from 'node:net';
 import type { ChildProcess } from 'node:child_process';
-import { lstat } from 'node:fs/promises';
+import { lstat, readFile, readdir, readlink } from 'node:fs/promises';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { z } from 'zod';
 import type { ApprovalService } from '../core/approval.js';
 import { approvalFingerprint } from '../core/approval.js';
@@ -25,6 +27,7 @@ const MAX_HTTP_HEADERS = 32;
 const MAX_HTTP_HEADER_BYTES = 8 * 1024;
 const DEFAULT_HTTP_TIMEOUT_MS = 10_000;
 const MAX_HTTP_TIMEOUT_MS = 30_000;
+const execFileAsync = promisify(execFile);
 
 const processIdSchema = z.string().uuid();
 
@@ -130,6 +133,219 @@ interface ProcessContext {
   readonly denylist: readonly string[];
   readonly maximumTimeoutMs: number;
   readonly serverPort: number;
+}
+
+function addListenerOwner(target: Map<number, Set<number>>, port: number, pid: number): void {
+  if (!Number.isInteger(port) || port < 1 || port > 65_535 || !Number.isInteger(pid) || pid < 1) return;
+  const owners = target.get(port) ?? new Set<number>();
+  owners.add(pid);
+  target.set(port, owners);
+}
+
+function parseEndpoint(value: string): { host: string; port: number } | undefined {
+  const separator = value.lastIndexOf(':');
+  if (separator <= 0) return undefined;
+  const host = (value.slice(0, separator).replace(/^\[|\]$/g, '').split('%', 1)[0] ?? '').toLowerCase();
+  const port = Number(value.slice(separator + 1));
+  if (!host || !Number.isInteger(port) || port < 1 || port > 65_535) return undefined;
+  return { host, port };
+}
+
+function isLoopbackOrWildcardHost(host: string): boolean {
+  return host === '*' || host === '0.0.0.0' || host === '::' || host === '::1' || host === '127.0.0.1' || host.startsWith('127.');
+}
+
+async function getListeningProcessOwners(ports: ReadonlySet<number>): Promise<Map<number, Set<number>>> {
+  const owners = new Map<number, Set<number>>();
+  if (ports.size === 0) return owners;
+
+  if (process.platform === 'win32') {
+    try {
+      const systemRoot = process.env['SystemRoot'] ?? process.env['WINDIR'] ?? 'C:\\Windows';
+      const { stdout } = await execFileAsync(join(systemRoot, 'System32', 'netstat.exe'), ['-ano', '-p', 'tcp'], {
+        encoding: 'utf8',
+        timeout: 4_000,
+        maxBuffer: 2 * 1024 * 1024,
+        windowsHide: true,
+        env: scrubEnvironment(),
+      });
+      for (const line of stdout.split(/\r?\n/)) {
+        const fields = line.trim().split(/\s+/);
+        if (fields[0]?.toUpperCase() !== 'TCP' || fields[3]?.toUpperCase() !== 'LISTENING') continue;
+        const endpoint = parseEndpoint(fields[1] ?? '');
+        const pid = Number(fields[4]);
+        if (endpoint && ports.has(endpoint.port) && isLoopbackOrWildcardHost(endpoint.host)) {
+          addListenerOwner(owners, endpoint.port, pid);
+        }
+      }
+    } catch {
+      // Fail closed when the OS cannot identify the socket owner.
+    }
+    return owners;
+  }
+
+  if (process.platform === 'linux') {
+    const inodePorts = new Map<string, number>();
+    for (const table of ['/proc/net/tcp', '/proc/net/tcp6']) {
+      let contents: string;
+      try {
+        contents = await readFile(table, 'utf8');
+      } catch {
+        continue;
+      }
+      for (const line of contents.split(/\r?\n/).slice(1)) {
+        const fields = line.trim().split(/\s+/);
+        const local = fields[1] ?? '';
+        const state = fields[3];
+        const inode = fields[9];
+        const separator = local.lastIndexOf(':');
+        if (state !== '0A' || separator <= 0 || !inode || inode === '0') continue;
+        const port = Number.parseInt(local.slice(separator + 1), 16);
+        if (!ports.has(port)) continue;
+        const address = local.slice(0, separator);
+        let loopbackOrWildcard = false;
+        if (/^[0-9a-f]{8}$/i.test(address)) {
+          const octets = (address.match(/../g) ?? []).reverse().map((part) => Number.parseInt(part, 16));
+          loopbackOrWildcard = octets.every((part) => part === 0) || octets[0] === 127;
+        } else if (/^[0-9a-f]{32}$/i.test(address)) {
+          const octets: number[] = [];
+          for (let offset = 0; offset < address.length; offset += 8) {
+            octets.push(...(address.slice(offset, offset + 8).match(/../g) ?? []).reverse().map((part) => Number.parseInt(part, 16)));
+          }
+          loopbackOrWildcard = octets.every((part) => part === 0) || (
+            octets.slice(0, 15).every((part) => part === 0) && octets[15] === 1
+          );
+        }
+        if (loopbackOrWildcard) inodePorts.set(inode, port);
+      }
+    }
+
+    if (inodePorts.size === 0) return owners;
+    let processDirectories: string[];
+    try {
+      processDirectories = await readdir('/proc');
+    } catch {
+      return owners;
+    }
+    await Promise.all(processDirectories.filter((entry) => /^\d+$/.test(entry)).map(async (pidText) => {
+      const pid = Number(pidText);
+      let descriptors: string[];
+      try {
+        descriptors = await readdir(`/proc/${pidText}/fd`);
+      } catch {
+        return;
+      }
+      for (const descriptor of descriptors) {
+        let target: string;
+        try {
+          target = await readlink(join('/proc', pidText, 'fd', descriptor));
+        } catch {
+          continue;
+        }
+        const match = /^socket:\[(\d+)\]$/.exec(target);
+        const port = match ? inodePorts.get(match[1] ?? '') : undefined;
+        if (port !== undefined) addListenerOwner(owners, port, pid);
+      }
+    }));
+    return owners;
+  }
+
+  if (process.platform === 'darwin') {
+    try {
+      const { stdout } = await execFileAsync('/usr/sbin/lsof', ['-nP', '-iTCP', '-sTCP:LISTEN', '-Fpn'], {
+        encoding: 'utf8',
+        timeout: 4_000,
+        maxBuffer: 2 * 1024 * 1024,
+        env: scrubEnvironment(),
+      });
+      let pid = 0;
+      for (const line of stdout.split(/\r?\n/)) {
+        if (line.startsWith('p')) {
+          pid = Number(line.slice(1));
+          continue;
+        }
+        if (!line.startsWith('n') || pid < 1) continue;
+        const endpoint = parseEndpoint(line.slice(1).replace(/\s+\(LISTEN\)$/, ''));
+        if (endpoint && ports.has(endpoint.port) && isLoopbackOrWildcardHost(endpoint.host)) {
+          addListenerOwner(owners, endpoint.port, pid);
+        }
+      }
+    } catch {
+      // lsof is not guaranteed to be installed; unsupported discovery fails closed.
+    }
+  }
+  return owners;
+}
+
+async function getProcessParentMap(): Promise<Map<number, number>> {
+  const parents = new Map<number, number>();
+  try {
+    if (process.platform === 'win32') {
+      const systemRoot = process.env['SystemRoot'] ?? process.env['WINDIR'] ?? 'C:\\Windows';
+      const powershell = join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+      const { stdout } = await execFileAsync(powershell, [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        'Get-CimInstance Win32_Process | ForEach-Object { "{0},{1}" -f $_.ProcessId,$_.ParentProcessId }',
+      ], {
+        encoding: 'utf8',
+        timeout: 4_000,
+        maxBuffer: 2 * 1024 * 1024,
+        windowsHide: true,
+        env: { ...scrubEnvironment(), PSModulePath: process.env['PSModulePath'] ?? '' },
+      });
+      for (const line of stdout.split(/\r?\n/)) {
+        const match = /^(\d+),(\d+)$/.exec(line.trim());
+        if (!match) continue;
+        const pid = Number(match[1]);
+        const parentPid = Number(match[2]);
+        if (pid > 0 && parentPid >= 0) parents.set(pid, parentPid);
+      }
+    } else if (process.platform === 'linux') {
+      const processDirectories = await readdir('/proc');
+      await Promise.all(processDirectories.filter((entry) => /^\d+$/.test(entry)).map(async (pidText) => {
+        try {
+          const stat = await readFile(`/proc/${pidText}/stat`, 'utf8');
+          const closingParenthesis = stat.lastIndexOf(')');
+          if (closingParenthesis < 0) return;
+          const fields = stat.slice(closingParenthesis + 1).trim().split(/\s+/);
+          const pid = Number(pidText);
+          const parentPid = Number(fields[1]);
+          if (pid > 0 && Number.isInteger(parentPid) && parentPid >= 0) parents.set(pid, parentPid);
+        } catch {
+          // Processes can exit while the process table is being sampled.
+        }
+      }));
+    } else if (process.platform === 'darwin') {
+      const { stdout } = await execFileAsync('/bin/ps', ['-A', '-o', 'pid=', '-o', 'ppid='], {
+        encoding: 'utf8',
+        timeout: 4_000,
+        maxBuffer: 2 * 1024 * 1024,
+      });
+      for (const line of stdout.split(/\r?\n/)) {
+        const match = /^\s*(\d+)\s+(\d+)\s*$/.exec(line);
+        if (!match) continue;
+        const pid = Number(match[1]);
+        const parentPid = Number(match[2]);
+        if (pid > 0 && parentPid >= 0) parents.set(pid, parentPid);
+      }
+    }
+  } catch {
+    // Direct process ownership still works if the parent map is unavailable.
+  }
+  return parents;
+}
+
+function isProcessManagedBy(pid: number, managedPid: number, parents: ReadonlyMap<number, number>): boolean {
+  let current = pid;
+  const visited = new Set<number>();
+  for (let depth = 0; current > 0 && depth < 256 && !visited.has(current); depth += 1) {
+    if (current === managedPid) return true;
+    visited.add(current);
+    current = parents.get(current) ?? 0;
+  }
+  return false;
 }
 
 interface ManagedProcess {
@@ -447,12 +663,33 @@ export class ProcessManager {
     this.assertOpen();
     this.assertEnabled();
     const servers: z.infer<typeof localServersOutputSchema>['servers'] = [];
+    const portsByProcess = new Map<ManagedProcess, number[]>();
+    const candidatePorts = new Set<number>();
     for (const item of this.processes.values()) {
       if (item.status !== 'running') continue;
       const combined = `${item.stdout.toString('utf8')}\n${item.stderr.toString('utf8')}`;
-      for (const port of extractPorts(combined)) {
-        if (port === this.context.serverPort) continue;
-        if (await isLoopbackPortListening(port)) {
+      const ports = extractPorts(combined).filter((port) => port !== this.context.serverPort);
+      if (ports.length > 0) {
+        portsByProcess.set(item, ports);
+        for (const port of ports) candidatePorts.add(port);
+      }
+    }
+    if (candidatePorts.size === 0) return { servers };
+
+    // Socket ownership is checked against the managed process tree. A
+    // launcher can remain alive after its actual server child exits, so a
+    // listening TCP port alone is not enough to establish provenance.
+    const [listenerOwners, processParents] = await Promise.all([
+      getListeningProcessOwners(candidatePorts),
+      getProcessParentMap(),
+    ]);
+    for (const [item, ports] of portsByProcess) {
+      const managedPid = item.child.pid;
+      if (!managedPid) continue;
+      for (const port of ports) {
+        const owners = listenerOwners.get(port);
+        const ownedByManagedTree = owners?.size && [...owners].some((pid) => isProcessManagedBy(pid, managedPid, processParents));
+        if (ownedByManagedTree && await isLoopbackPortListening(port)) {
           servers.push({
             processId: item.processId,
             command: item.command,
@@ -481,7 +718,10 @@ export class ProcessManager {
       throw new Error('The requested port is invalid or belongs to LocalBridge itself.');
     }
     const servers = await this.listLocalServers();
-    if (!servers.servers.some((server) => server.port === port)) {
+    const approvedOwners = new Set(
+      servers.servers.filter((server) => server.port === port).map((server) => server.processId),
+    );
+    if (approvedOwners.size === 0) {
       throw new Error('The requested port was not detected as listening from a LocalBridge-managed process. Start the development server through LocalBridge first.');
     }
 
@@ -511,6 +751,15 @@ export class ProcessManager {
     }, fingerprint);
     grant.consume(fingerprint);
     this.assertOpen();
+
+    // The local owner may take time to review the request. During that time
+    // the managed process can exit and an unrelated local service can bind
+    // the same port. Re-discover the listener after approval and require the
+    // same managed process identity before opening the HTTP connection.
+    const currentServers = await this.listLocalServers();
+    if (!currentServers.servers.some((server) => server.port === port && approvedOwners.has(server.processId))) {
+      throw new Error('The managed local server stopped or changed while HTTP approval was pending. Nothing was sent; rediscover the server and approve a new request.');
+    }
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);

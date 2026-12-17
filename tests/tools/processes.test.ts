@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -16,12 +17,14 @@ async function createManager(root: string, options: {
   enabled?: boolean;
   allowlist?: string[];
   approvalRequests?: ApprovalRequest[];
+  onApproval?: (request: ApprovalRequest) => Promise<void>;
   serverPort?: number;
 } = {}): Promise<ProcessManager> {
   const requests = options.approvalRequests;
   const provider: ApprovalProvider = {
     confirm: async (request) => {
       requests?.push(request);
+      await options.onApproval?.(request);
       return true;
     },
   };
@@ -242,6 +245,32 @@ describe('managed workspace processes', () => {
     }
   });
 
+  it('recognizes a development server owned by a child of a managed npm process', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'localbridge-process-child-server-'));
+    const manager = await createManager(root);
+    try {
+      const serverCode = [
+        'const http=require("node:http");',
+        'const server=http.createServer((_req,res)=>res.end("child server"));',
+        'server.listen(0,"127.0.0.1",()=>console.log("http://127.0.0.1:"+server.address().port));',
+      ].join('');
+      await writeFile(join(root, 'server.cjs'), serverCode, 'utf8');
+      await writeFile(join(root, 'package.json'), JSON.stringify({ scripts: { start: 'node server.cjs' } }), 'utf8');
+
+      const started = await manager.start({ command: 'npm', args: ['run', 'start'], cwd: '.' });
+      await waitFor(async () => (await manager.listLocalServers()).servers.length === 1, 15_000);
+      const servers = await manager.listLocalServers();
+      assert.equal(servers.servers.length, 1);
+      assert.equal(servers.servers[0]?.processId, started.processId);
+
+      const response = await manager.requestLocal({ method: 'GET', url: servers.servers[0]!.url, headers: {} });
+      assert.equal(response.body, 'child server');
+    } finally {
+      await manager.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('blocks off-loopback, untracked, self-server and redirected HTTP requests', async () => {
     const root = await mkdtemp(join(tmpdir(), 'localbridge-process-http-policy-'));
     const manager = await createManager(root);
@@ -268,6 +297,64 @@ describe('managed workspace processes', () => {
       }), /loopback|not detected/i);
     } finally {
       await manager.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('revalidates the managed server after approval before sending an HTTP request', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'localbridge-process-http-rebind-'));
+    let manager: ProcessManager | undefined;
+    let managedProcessId: string | undefined;
+    let targetPort: number | undefined;
+    let replacementHits = 0;
+    const replacement = createServer((_request, response) => {
+      replacementHits += 1;
+      response.end('unmanaged service');
+    });
+    const listening = new Promise<void>((resolvePromise, reject) => {
+      replacement.once('error', reject);
+      replacement.once('listening', resolvePromise);
+    });
+    manager = await createManager(root, {
+      onApproval: async (request) => {
+        if (request.action !== 'http_request') return;
+        assert.ok(managedProcessId);
+        assert.ok(targetPort);
+        await manager?.sendInput({ processId: managedProcessId, input: 'close\n' });
+        await waitFor(() => manager?.getOutput(managedProcessId ?? '').stdout.includes('server-closed') ?? false);
+        assert.equal(manager?.getOutput(managedProcessId).status, 'running', 'the managed launcher intentionally remains alive');
+        replacement.listen(targetPort, '127.0.0.1');
+        await listening;
+      },
+    });
+
+    try {
+      const code = [
+        'const http=require("node:http");',
+        'const server=http.createServer((_req,res)=>res.end("managed service"));',
+        'process.stdin.setEncoding("utf8");',
+        'process.stdin.on("data",value=>{if(value.trim()==="close")server.close(()=>console.log("server-closed"));else if(value.trim()==="exit")process.exit(0)});',
+        'server.listen(0,"127.0.0.1",()=>console.log("http://127.0.0.1:"+server.address().port));',
+      ].join('');
+      const started = await manager.start({ command: 'node', args: ['-e', code], cwd: '.' });
+      managedProcessId = started.processId;
+      await waitFor(async () => (await manager?.listLocalServers())?.servers.length === 1);
+      const announced = (await manager.listLocalServers()).servers[0];
+      assert.ok(announced);
+      targetPort = announced.port;
+
+      await assert.rejects(
+        manager.requestLocal({ method: 'GET', url: announced.url, headers: {} }),
+        /stopped or changed while HTTP approval was pending/i,
+      );
+      assert.equal(replacementHits, 0, 'the replacement service must not receive the approved request');
+      await manager.sendInput({ processId: started.processId, input: 'exit\n' });
+      await waitFor(() => manager?.getOutput(started.processId).status !== 'running');
+    } finally {
+      await manager.close();
+      if (replacement.listening) {
+        await new Promise<void>((resolvePromise) => replacement.close(() => resolvePromise()));
+      }
       await rm(root, { recursive: true, force: true });
     }
   });
