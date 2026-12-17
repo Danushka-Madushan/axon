@@ -231,11 +231,15 @@ async function saveSidebarSettings(next: SidebarSettings): Promise<void> {
   const allowedCommands = parseCommandList(next.allowedCommands, 'Allowed commands');
   const deniedCommands = parseCommandList(next.deniedCommands, 'Denied commands');
   const configuration = vscode.workspace.getConfiguration('mcp-io');
+  const previous = readSidebarSettings();
   const settingKeys = [
     'port', 'publicUrl', 'readOnly', 'enableExec', 'allowMutationsWithReadScope',
     'commandTimeoutMs', 'allowedCommands', 'deniedCommands',
-  ];
-  const workspaceOverrides = settingKeys.filter((key) => {
+  ] as const;
+  const changedKeys = settingKeys.filter((key) => next[key] !== previous[key]);
+  if (changedKeys.length === 0) return;
+
+  const workspaceOverrides = changedKeys.filter((key) => {
     const inspected = configuration.inspect(key);
     return inspected?.workspaceValue !== undefined || inspected?.workspaceFolderValue !== undefined;
   });
@@ -245,16 +249,20 @@ async function saveSidebarSettings(next: SidebarSettings): Promise<void> {
     );
   }
   const target = vscode.ConfigurationTarget.Global;
-  await Promise.all([
-    configuration.update('port', next.port, target),
-    configuration.update('publicUrl', publicUrl, target),
-    configuration.update('readOnly', next.readOnly, target),
-    configuration.update('enableExec', next.enableExec, target),
-    configuration.update('allowMutationsWithReadScope', next.allowMutationsWithReadScope, target),
-    configuration.update('commandTimeoutMs', next.commandTimeoutMs, target),
-    configuration.update('allowedCommands', allowedCommands, target),
-    configuration.update('deniedCommands', deniedCommands, target),
-  ]);
+  const updates: Thenable<void>[] = [];
+  if (changedKeys.includes('port')) updates.push(configuration.update('port', next.port, target));
+  if (changedKeys.includes('publicUrl')) updates.push(configuration.update('publicUrl', publicUrl, target));
+  if (changedKeys.includes('readOnly')) updates.push(configuration.update('readOnly', next.readOnly, target));
+  if (changedKeys.includes('enableExec')) updates.push(configuration.update('enableExec', next.enableExec, target));
+  if (changedKeys.includes('allowMutationsWithReadScope')) {
+    updates.push(configuration.update('allowMutationsWithReadScope', next.allowMutationsWithReadScope, target));
+  }
+  if (changedKeys.includes('commandTimeoutMs')) {
+    updates.push(configuration.update('commandTimeoutMs', next.commandTimeoutMs, target));
+  }
+  if (changedKeys.includes('allowedCommands')) updates.push(configuration.update('allowedCommands', allowedCommands, target));
+  if (changedKeys.includes('deniedCommands')) updates.push(configuration.update('deniedCommands', deniedCommands, target));
+  await Promise.all(updates);
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {

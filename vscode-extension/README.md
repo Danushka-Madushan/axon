@@ -9,9 +9,9 @@ MCP-IO for VS Code runs the MCP-IO server inside the VS Code extension host and 
 Open the MCP-IO icon in the Activity Bar to access these sections:
 
 - **Overview:** See the server state and selected workspace, and start or stop the server.
-- **Connections:** View and copy the local and public MCP endpoint details for your tunnel configuration.
+- **Connections:** Configure the public HTTPS URL and local port, then copy the MCP endpoint and tunnel target.
 - **Approvals:** Review individual pending operations and approve or deny them. Dismissing the view does not approve a request.
-- **Settings:** Configure the port, public HTTPS origin, read-only mode, execution policy, command timeout and command allow/deny lists.
+- **Settings:** Control read-only mode, command execution and the advanced command policy.
 
 ## Run the extension from source
 
@@ -33,8 +33,8 @@ Open the `vscode-extension` folder in VS Code and press **F5**. This starts an E
 ## Connect a remote MCP client
 
 1. Open your project folder in the Extension Development Host.
-2. Open MCP-IO's **Settings** section and enter a stable public HTTPS origin, such as `https://mcp.example.com`. Enter the origin only, without `/mcp` or another path.
-3. Review the port and security settings. Command execution is disabled by default.
+2. Open **Connections** and enter a stable public HTTPS origin, such as `https://mcp.example.com`. Enter the origin only, without `/mcp` or another path.
+3. Set the local port in **Connections**, then review the access policy in **Settings**. Command execution is disabled by default.
 4. Start the server from **Overview**.
 5. Configure your HTTPS tunnel separately to forward the public origin to the local target shown in **Connections** (normally `http://127.0.0.1:3000`). Preserve request paths.
 6. Add the public MCP endpoint shown in the sidebar to your MCP client and complete OAuth authorization.
@@ -47,14 +47,14 @@ The extension contributes these VS Code User settings:
 
 | Setting | Default | Purpose |
 |---|---:|---|
-| `mcp-io.port` | `3000` | Local loopback HTTP port. |
-| `mcp-io.publicUrl` | Empty | Stable public HTTPS origin used for OAuth. |
-| `mcp-io.readOnly` | `false` | Disable mutation and execution capabilities. |
-| `mcp-io.enableExec` | `false` | Enable command and managed-process tools on the server. |
-| `mcp-io.allowMutationsWithReadScope` | `false` | Expose mutations to read-scope clients; local approval is still required. |
-| `mcp-io.allowedCommands` | `node`, `npm`, `python`, `python3`, `git`, `pytest` | Executable names permitted when execution is enabled. |
-| `mcp-io.deniedCommands` | Shells and command wrappers | Additional executable names denied by policy. |
-| `mcp-io.commandTimeoutMs` | `30000` | Default finite-command timeout, in milliseconds. |
+| `mcp-io.port` | `3000` | Local loopback HTTP port. Set in **Connections**. |
+| `mcp-io.publicUrl` | Empty | Stable public HTTPS origin used for OAuth. Set in **Connections**. |
+| `mcp-io.readOnly` | `false` | Disable mutation and execution capabilities. Set in **Settings**. |
+| `mcp-io.enableExec` | `false` | Enable command and managed-process tools on the server. Set in **Settings**. |
+| `mcp-io.allowMutationsWithReadScope` | `false` | Expose mutations to read-scope clients; local approval is still required. Set in **Settings**. |
+| `mcp-io.allowedCommands` | `node`, `npm`, `python`, `python3`, `git`, `pytest` | Executable names permitted when execution is enabled. Set in **Settings**. |
+| `mcp-io.deniedCommands` | Shells and command wrappers | Additional executable names denied by policy. Set in **Settings**. |
+| `mcp-io.commandTimeoutMs` | `30000` | Default finite-command timeout, in milliseconds. Set in **Settings**. |
 
 The Control Center saves these settings to VS Code User settings. Workspace-level overrides can take precedence, so remove conflicting overrides if the sidebar reports that a setting cannot be changed effectively. Changes to a running server require a restart.
 

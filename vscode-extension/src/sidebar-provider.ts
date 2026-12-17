@@ -93,13 +93,12 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
           else if (message.action === 'stop') await this.actions.stop();
           else if (message.action === 'copyLocal') await this.copyEndpoint('localEndpoint');
           else if (message.action === 'copyPublic') await this.copyEndpoint('publicEndpoint');
-          else if (message.action === 'openPublic') await this.openPublicEndpoint();
-          else if (message.action === 'openSettings') {
-            await vscode.commands.executeCommand(
-              'workbench.action.openSettings',
-              '@ext:mcp-io.mcp-io-vscode',
-            );
+          else if (message.action === 'copyTarget') {
+            const port = this.actions.getState().server.port;
+            await vscode.env.clipboard.writeText(`http://127.0.0.1:${port}`);
+            this.sendNotice('Tunnel target copied.');
           }
+          else if (message.action === 'openPublic') await this.openPublicEndpoint();
           break;
         case 'approval':
           if (typeof message.id === 'string' && message.id.length <= 64 && typeof message.approved === 'boolean') {
@@ -113,8 +112,16 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
             this.sendError('The settings were invalid. Review the values and try again.');
             return;
           }
-          await this.actions.saveSettings(message.settings);
-          this.sendNotice('Settings saved. Restart MCP-IO to apply changes to a running server.');
+          {
+            const state = this.actions.getState();
+            const previous = state.settings;
+            const serverRunning = state.server.status !== 'stopped';
+            const connectionChanged = message.settings.port !== previous.port
+              || message.settings.publicUrl !== previous.publicUrl;
+            await this.actions.saveSettings(message.settings);
+            const restart = serverRunning ? ' Restart the server to apply changes.' : '';
+            this.sendNotice(`${connectionChanged ? 'Connection saved.' : 'Settings saved.'}${restart}`);
+          }
           break;
         default:
           return;
@@ -168,78 +175,99 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
   <title>MCP-IO</title>
 </head>
 <body>
-  <header class="brand"><h1>MCP-IO</h1><span class="muted tiny">MCP CONTROL CENTER</span></header>
-  <nav class="tabs" aria-label="MCP-IO sections">
-    <button class="tab active" data-tab="overview">Overview</button>
-    <button class="tab" data-tab="connections">Connections</button>
-    <button class="tab" data-tab="approvals">Approvals <span id="approval-count"></span></button>
-    <button class="tab" data-tab="settings">Settings</button>
+  <nav class="tabs" role="tablist" aria-label="MCP-IO navigation">
+    <button class="tab active" id="tab-overview" type="button" role="tab" aria-selected="true" aria-controls="page-overview" data-tab="overview">Home</button>
+    <button class="tab" id="tab-connections" type="button" role="tab" aria-selected="false" aria-controls="page-connections" data-tab="connections">Connection</button>
+    <button class="tab" id="tab-approvals" type="button" role="tab" aria-selected="false" aria-controls="page-approvals" data-tab="approvals">Approvals<span id="approval-count" class="tab-count" hidden></span></button>
+    <button class="tab" id="tab-settings" type="button" role="tab" aria-selected="false" aria-controls="page-settings" data-tab="settings">Settings</button>
   </nav>
   <div id="notice" class="notice" role="status" aria-live="polite"></div>
 
-  <section class="page active" data-page="overview">
-    <div class="card">
-      <div class="card-head"><strong>MCP SERVER</strong><span id="server-status" class="status">Stopped</span></div>
-      <div id="workspace" class="workspace tiny muted">No workspace selected</div>
-      <div class="actions">
-        <button id="start-button" data-action="start">Start server</button>
-        <button id="stop-button" class="secondary" data-action="stop" disabled>Stop server</button>
+  <section class="page active" id="page-overview" role="tabpanel" aria-labelledby="tab-overview" data-page="overview">
+    <article class="card">
+      <span id="server-status" class="status-pill stopped">Server stopped</span>
+      <div id="workspace" class="workspace">No workspace selected</div>
+      <button id="start-button" class="primary wide" type="button" data-action="start">Start server</button>
+      <button id="stop-button" class="secondary wide" type="button" data-action="stop" hidden>Stop server</button>
+    </article>
+    <div id="restart-notice" class="alert" hidden>Restart the server to apply your saved changes.</div>
+    <button id="approval-banner" class="alert" type="button" data-tab-target="approvals" hidden></button>
+    <article class="card remote-card">
+      <div class="card-head"><span class="card-label">Remote MCP endpoint</span><button id="open-public-button" class="text-button" type="button" data-action="openPublic" hidden>Open</button></div>
+      <div id="public-endpoint" class="endpoint muted">Not set up yet</div>
+      <button id="copy-public-button" class="primary wide" type="button" data-action="copyPublic" hidden>Copy remote URL</button>
+      <button id="configure-connection" class="primary wide" type="button" data-tab-target="connections" hidden>Set up remote access</button>
+      <span id="remote-hint" class="field-hint"></span>
+    </article>
+    <article class="card">
+      <div class="card-head"><span class="card-label">Local endpoint</span><button id="copy-local-button" class="text-button" type="button" data-action="copyLocal" disabled>Copy</button></div>
+      <div id="local-endpoint" class="endpoint muted">Start the server to get a local URL.</div>
+    </article>
+    <div class="card rows">
+      <button class="row" type="button" data-tab-target="settings"><span>File access</span><strong id="access-mode">Loading</strong></button>
+      <button class="row" type="button" data-tab-target="settings"><span>Command execution</span><strong id="execution-mode">Loading</strong></button>
+    </div>
+  </section>
+
+  <section class="page" id="page-connections" role="tabpanel" aria-labelledby="tab-connections" data-page="connections" hidden>
+    <h2 class="page-title">Remote access</h2>
+    <form id="connection-form" class="card form-card">
+      <div class="field">
+        <label for="connection-public-url">Public HTTPS URL</label>
+        <input id="connection-public-url" class="connection-value" type="url" inputmode="url" placeholder="https://mcp.example.com" spellcheck="false" autocomplete="url">
+        <span class="field-hint">Enter the origin only — no path.</span>
       </div>
-      <div id="restart-notice" class="warning" hidden>Settings have changed. Restart MCP-IO to apply them.</div>
-    </div>
-    <div class="card">
-      <div class="card-head"><strong>LOCAL MCP ENDPOINT</strong></div>
-      <div id="local-endpoint" class="endpoint muted">Not running</div>
-      <div class="actions"><button class="secondary" data-action="copyLocal">Copy local endpoint</button></div>
-    </div>
-    <div class="card">
-      <div class="card-head"><strong>QUICK STATUS</strong></div>
-      <div id="quick-settings" class="tiny muted">Loading configuration…</div>
-    </div>
-  </section>
-
-  <section class="page" data-page="connections">
-    <div class="section-title">Public connection</div>
-    <div class="card">
-      <div class="field"><label for="connection-public-url">Configured public HTTPS origin</label><div id="connection-public-url" class="endpoint muted">Not configured</div></div>
-      <div class="field"><label for="public-endpoint">MCP endpoint</label><div id="public-endpoint" class="endpoint muted">Not configured</div></div>
-      <div class="actions">
-        <button data-action="copyPublic">Copy MCP endpoint</button>
-        <button class="secondary" data-action="openPublic">Open URL</button>
+      <div class="field port-field">
+        <label for="connection-port">Local port</label>
+        <input id="connection-port" class="connection-value" type="number" min="1" max="65535" step="1" required>
       </div>
-    </div>
-    <div class="section-title">Tunnel forwarding</div>
-    <div class="card">
-      <p class="tiny">Your Cloudflare Tunnel or ngrok process must forward its HTTPS origin to the local endpoint below. MCP-IO does not start or manage the tunnel.</p>
-      <div id="tunnel-target" class="endpoint">http://127.0.0.1:3000</div>
-      <div class="actions"><button class="secondary" data-action="copyLocal">Copy local target</button><button class="secondary" data-action="openSettings">Open VS Code settings</button></div>
-    </div>
-    <div class="footer">Keep the public URL stable. OAuth tokens are bound to the configured resource URL; changing tunnel domains may require reconnecting the client.</div>
-  </section>
-
-  <section class="page" data-page="approvals">
-    <div class="section-title">Waiting for your decision</div>
-    <div id="approvals-list"></div>
-    <div class="footer">Each approval applies to one exact operation. Requests expire automatically and are denied when MCP-IO stops.</div>
-  </section>
-
-  <section class="page" data-page="settings">
-    <div class="section-title">Server configuration</div>
-    <form id="settings-form">
-      <div class="field"><label for="setting-port">Local HTTP port</label><input id="setting-port" type="number" min="1" max="65535" step="1" required></div>
-      <div class="field"><label for="setting-public-url">Stable public HTTPS origin</label><input id="setting-public-url" type="text" placeholder="https://bridge.example.com" spellcheck="false"></div>
-      <div class="toggle"><span>Read-only mode</span><input id="setting-read-only" type="checkbox"></div>
-      <div class="toggle"><span>Enable command execution</span><input id="setting-enable-exec" type="checkbox"></div>
-      <div class="toggle"><span>Allow mutations for read-scope clients</span><input id="setting-read-scope-mutations" type="checkbox"></div>
-      <div class="field"><label for="setting-timeout">Command timeout (ms)</label><input id="setting-timeout" type="number" min="1000" max="120000" step="1000" required></div>
-      <div class="field"><label for="setting-allowlist">Allowed commands (comma separated)</label><input id="setting-allowlist" type="text" spellcheck="false"></div>
-      <div class="field"><label for="setting-denylist">Denied commands (comma separated)</label><input id="setting-denylist" type="text" spellcheck="false"></div>
-      <div class="actions"><button type="submit">Save settings</button><button class="secondary" type="button" data-action="openSettings">Open VS Code settings</button></div>
+      <button class="primary save-button" type="submit">Save connection</button>
     </form>
-    <div class="warning">Command execution runs with your Windows/macOS/Linux user privileges. It is not an operating-system sandbox. Keep it disabled unless you need it.</div>
-    <div class="footer">Changes are saved to VS Code User settings. A running server keeps its startup configuration until it is restarted.</div>
+    <div id="connection-restart-notice" class="inline-warning" hidden>Restart the server to apply the saved connection.</div>
+    <article class="card">
+      <div class="card-head"><span class="card-label">Tunnel target</span><button class="text-button" type="button" data-action="copyTarget">Copy</button></div>
+      <div id="tunnel-target" class="endpoint">http://127.0.0.1:3000</div>
+      <span class="field-hint">Forward your HTTPS URL to this address.</span>
+    </article>
+    <p class="page-footnote">Keep the public URL stable. Changing it may require reconnecting your MCP client.</p>
   </section>
-  <footer class="footer">MCP-IO runs locally. Remote clients cannot approve their own requests.</footer>
+
+  <section class="page" id="page-approvals" role="tabpanel" aria-labelledby="tab-approvals" data-page="approvals" hidden>
+    <h2 class="page-title">Approvals</h2>
+    <div id="approvals-list"></div>
+  </section>
+
+  <section class="page" id="page-settings" role="tabpanel" aria-labelledby="tab-settings" data-page="settings" hidden>
+    <h2 class="page-title">Server settings</h2>
+    <form id="settings-form">
+      <article class="card settings-card">
+        <div class="card-label">ACCESS POLICY</div>
+        <label class="toggle-row">
+          <span class="toggle-copy"><strong>Read-only mode</strong><small>Block file changes and execution.</small></span>
+          <input id="setting-read-only" type="checkbox">
+        </label>
+        <label class="toggle-row">
+          <span class="toggle-copy"><strong>Command execution</strong><small>Allow approved local commands.</small></span>
+          <input id="setting-enable-exec" type="checkbox">
+        </label>
+        <label class="toggle-row last">
+          <span class="toggle-copy"><strong>Read-scope mutations</strong><small>Expose write tools to read-scope clients.</small></span>
+          <input id="setting-read-scope-mutations" type="checkbox">
+        </label>
+      </article>
+      <details class="card advanced-card">
+        <summary><span><strong>Command policy</strong><small>Timeout and executable allow/deny lists</small></span></summary>
+        <div class="field">
+          <label for="setting-timeout">Command timeout</label>
+          <div class="input-suffix"><input id="setting-timeout" type="number" min="1000" max="120000" step="1000" required><span>ms</span></div>
+        </div>
+        <div class="field"><label for="setting-allowlist">Allowed commands</label><input id="setting-allowlist" type="text" spellcheck="false" placeholder="node, npm, git"></div>
+        <div class="field"><label for="setting-denylist">Denied commands</label><input id="setting-denylist" type="text" spellcheck="false"></div>
+      </details>
+      <button class="primary save-button" type="submit">Save settings</button>
+    </form>
+    <p class="page-footnote warning-footnote">Commands run with your OS account permissions. This is not a sandbox.</p>
+  </section>
 
   <script defer src="${scriptUri}"></script>
 </body>
