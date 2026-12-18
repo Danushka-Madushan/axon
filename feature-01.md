@@ -4,7 +4,7 @@
 **Roadmap item:** 1 — Manage ngrok and Cloudflare Tunnel from the sidebar  
 **Target implementation branch:** `feature/tunnel-provider-management`  
 **Starting branch:** `main`  
-**Status:** Phase 1 complete; Phase 2 ngrok provider implementation in progress  
+**Status:** Phase 1 complete; ngrok and Cloudflare provider modules implemented; sidebar/server integration remains
 **Scope:** This document is the implementation source of truth for Feature 01. Keep it updated when implementation decisions change.
 
 ---
@@ -112,14 +112,15 @@ Use a **remotely-managed named tunnel** dedicated to MCP-IO. The extension shoul
 - A Cloudflare API token with the minimum permissions needed to manage the dedicated tunnel and the selected DNS record.
 - The official `cloudflared` executable installed on the extension host.
 
-The planned API-token permissions are:
+The API operations used by the provider require:
 
-| Resource | Permission |
-|---|---|
-| Account — Cloudflare Tunnel | Edit |
-| Zone — DNS | Edit |
+| Resource | Permission | Why |
+|---|---|---|
+| Account — Cloudflare Tunnel | **Write** | Create/read the dedicated tunnel, update its remotely-managed ingress configuration, and retrieve its connector token. |
+| Zone — DNS | **Read** | Validate the zone/account relationship and inspect existing DNS records before making changes. |
+| Zone — DNS | **Write** | Create a new MCP-IO CNAME or update the exact saved record carrying the MCP-IO ownership marker. |
 
-Validate these permissions against the exact API operations used during implementation. Do not request broader account-wide permissions than necessary.
+Scope the token to the selected account and selected zone. Cloudflare's current API documents these permission names as `Cloudflare Tunnel Write`, `DNS Read`, and `DNS Write`; a broad Zone Read permission is not required for the implemented validation call.
 
 **Provisioning sequence**
 
@@ -145,10 +146,14 @@ Validate these permissions against the exact API operations used during implemen
 **Official references**
 
 - cloudflared downloads: https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/
-- Create Tunnel API: https://developers.cloudflare.com/api/resources/zero_trust/subresources/tunnels/methods/create/
-- Tunnel configuration API: https://developers.cloudflare.com/api/resources/zero_trust/subresources/tunnels/subresources/configurations/
-- Tunnel token API: https://developers.cloudflare.com/api/resources/zero_trust/subresources/tunnels/methods/get_token/
-- DNS Records API: https://developers.cloudflare.com/api/resources/dns/subresources/records/
+- Create Tunnel API: https://developers.cloudflare.com/api/tunnels/methods/create/
+- Get Tunnel API: https://developers.cloudflare.com/api/tunnels/methods/get/
+- Tunnel configuration API: https://developers.cloudflare.com/api/tunnels/config/methods/get/
+- Update Tunnel configuration API: https://developers.cloudflare.com/api/tunnels/config/methods/update/
+- Tunnel token API: https://developers.cloudflare.com/api/tunnels/token/methods/get/
+- List DNS Records API: https://developers.cloudflare.com/api/dns/records/methods/list/
+- Create DNS Record API: https://developers.cloudflare.com/api/dns/records/methods/create/
+- Update DNS Record API: https://developers.cloudflare.com/api/dns/records/methods/edit/
 - Tunnel metrics: https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/monitor-tunnels/metrics/
 - Tunnel concepts and setup: https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/
 
@@ -401,18 +406,24 @@ The manager should own rollback and overall state transitions.
 
 ### Phase 3 — Cloudflare provisioning and connector
 
-- Add cloudflared detection and official installation guidance.
-- Add Cloudflare Account ID, Zone ID and API-token fields.
-- Store API and connector tokens in SecretStorage.
-- Validate account/zone/hostname and minimum API permissions.
-- Create/reuse a dedicated remotely-managed MCP-IO tunnel.
-- Configure ingress for the selected hostname and local origin.
-- Inspect DNS state and create/update only the exact MCP-IO-owned hostname record.
-- Retrieve and securely store the connector token.
-- Start cloudflared with the token in the child environment.
-- Configure loopback-only metrics and monitor active HA connections.
-- Implement rollback for partial provisioning and retryable API failures.
-- Add mocked API/CLI tests and a documented manual smoke test.
+- [x] Implement the provider against the official Cloudflare Tunnel API.
+- [x] Validate Account ID, Zone ID, zone/account relationship, hostname and zone ownership.
+- [x] Create a dedicated remotely-managed tunnel, or reuse only the saved tunnel ID after verifying its account, name and `config_src`.
+- [x] Persist the tunnel ID before attempting subsequent provisioning steps so partial setup can be resumed.
+- [x] Read existing ingress configuration and refuse to replace unrelated hostname routes.
+- [x] Configure the selected hostname to the loopback MCP-IO origin with a terminal `http_status:404` catch-all.
+- [x] Inspect all DNS record types for the exact hostname before creating or updating a CNAME.
+- [x] Create the CNAME with the tunnel target and `proxied: true`; update only a saved record ID with the exact MCP-IO ownership marker.
+- [x] Retrieve the raw connector token from the documented token API and save it through the SecretStorage callback.
+- [x] Start `cloudflared` with `TUNNEL_TOKEN` in a deliberately filtered child environment, never in arguments.
+- [x] Bind the Prometheus metrics endpoint to loopback and require `cloudflared_tunnel_ha_connections > 0` for Connected state.
+- [x] Reconcile local-origin changes by updating the remotely-managed ingress configuration.
+- [x] Add mocked API/process tests for provisioning, token handling, DNS ownership/conflicts, ingress conflicts, metrics health and rollback.
+- [x] Add shared cloudflared CLI detection/version support and the official installation-guide URL.
+- [ ] Wire missing-CLI guidance and Check again action into the sidebar.
+- [ ] Add a documented real-account smoke test using a dedicated test zone and scoped token.
+
+**Phase 3 progress:** The provider implementation and 12 mocked tests are in place. Provisioning persists the tunnel ID before later API operations so retry can reuse the saved tunnel; it intentionally preserves Cloudflare resources on failure/Stop rather than deleting remote resources automatically. Shared CLI detection and the official download URL are available. Sidebar credential forms, missing-CLI guidance UI and real-account smoke testing remain for the integration/acceptance phases.
 
 **Exit condition:** A user with a Cloudflare-managed domain and appropriately scoped API token can provision and operate a dedicated MCP-IO tunnel from the sidebar without manually writing tunnel configuration or DNS records.
 
@@ -524,10 +535,14 @@ Use official documentation as the source of truth and verify API paths, CLI flag
 
 - cloudflared downloads: https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/
 - Cloudflare Tunnel overview: https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/
-- Create Tunnel API: https://developers.cloudflare.com/api/resources/zero_trust/subresources/tunnels/methods/create/
-- Tunnel configuration API: https://developers.cloudflare.com/api/resources/zero_trust/subresources/tunnels/subresources/configurations/
-- Tunnel token API: https://developers.cloudflare.com/api/resources/zero_trust/subresources/tunnels/methods/get_token/
-- DNS Records API: https://developers.cloudflare.com/api/resources/dns/subresources/records/
+- Create Tunnel API: https://developers.cloudflare.com/api/tunnels/methods/create/
+- Get Tunnel API: https://developers.cloudflare.com/api/tunnels/methods/get/
+- Tunnel configuration API: https://developers.cloudflare.com/api/tunnels/config/methods/get/
+- Update Tunnel configuration API: https://developers.cloudflare.com/api/tunnels/config/methods/update/
+- Tunnel token API: https://developers.cloudflare.com/api/tunnels/token/methods/get/
+- List DNS Records API: https://developers.cloudflare.com/api/dns/records/methods/list/
+- Create DNS Record API: https://developers.cloudflare.com/api/dns/records/methods/create/
+- Update DNS Record API: https://developers.cloudflare.com/api/dns/records/methods/edit/
 - Tunnel metrics: https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/monitor-tunnels/metrics/
 
 ### VS Code

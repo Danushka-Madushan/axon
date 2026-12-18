@@ -6,6 +6,10 @@ import { execFile } from 'node:child_process';
 const execFileAsync = promisify(execFile);
 export interface CliDetectionOptions { readonly executable: string; readonly customPath?: string; readonly env?: NodeJS.ProcessEnv; readonly platform?: NodeJS.Platform; readonly versionArgs?: readonly string[]; }
 export interface CliDetectionResult { readonly installed: boolean; readonly executablePath: string | null; readonly version: string | null; readonly error: string | null; }
+export const CLOUDFLARED_INSTALL_GUIDE_URL = 'https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/';
+export function detectCloudflaredCli(options: Omit<CliDetectionOptions, 'executable' | 'versionArgs'> = {}): Promise<CliDetectionResult> {
+  return detectCli({ ...options, executable: 'cloudflared', versionArgs: ['--version'] });
+}
 
 export async function detectCli(options: CliDetectionOptions): Promise<CliDetectionResult> {
   const platform = options.platform ?? process.platform;

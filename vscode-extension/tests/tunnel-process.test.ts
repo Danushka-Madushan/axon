@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { detectCli } from '../src/tunnel/cli-detector.js';
+import { CLOUDFLARED_INSTALL_GUIDE_URL, detectCli, detectCloudflaredCli } from '../src/tunnel/cli-detector.js';
 import { createManagedProcess } from '../src/tunnel/process-manager.js';
 
 describe('tunnel process and CLI foundation', () => {
@@ -9,6 +9,13 @@ describe('tunnel process and CLI foundation', () => {
     assert.equal(result.installed, true);
     assert.equal(result.executablePath, process.execPath);
     assert.match(result.version ?? '', /^v\d+/);
+  });
+
+  it('provides official cloudflared installation guidance and detects its CLI version', async () => {
+    const result = await detectCloudflaredCli({ customPath: process.execPath });
+    assert.equal(result.installed, true);
+    assert.equal(result.version?.startsWith('v'), true);
+    assert.equal(CLOUDFLARED_INSTALL_GUIDE_URL.startsWith('https://developers.cloudflare.com/'), true);
   });
 
   it('rejects relative custom executable paths', async () => {
