@@ -29,6 +29,7 @@ export interface SidebarActions {
   getState(): SidebarState;
   start(): Promise<void>;
   stop(): Promise<void>;
+  restart(): Promise<void>;
   saveSettings(settings: SidebarSettings): Promise<void>;
   resolveApproval(id: string, approved: boolean): boolean;
 }
@@ -91,6 +92,7 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
         case 'action':
           if (message.action === 'start') await this.actions.start();
           else if (message.action === 'stop') await this.actions.stop();
+          else if (message.action === 'restart') await this.actions.restart();
           else if (message.action === 'copyLocal') await this.copyEndpoint('localEndpoint');
           else if (message.action === 'copyPublic') await this.copyEndpoint('publicEndpoint');
           else if (message.action === 'copyTarget') {
@@ -128,7 +130,14 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
       }
       await this.refresh();
     } catch (error) {
-      this.sendError(error instanceof Error ? error.message : 'The requested action could not be completed.');
+      const detail = error instanceof Error ? error.message : 'The requested action could not be completed.';
+      if (/invalid url|public_url is required/i.test(detail)) {
+        this.sendError('A public HTTPS URL is missing or invalid. Configure your tunnel URL to start MCP-IO.', 'configureConnection');
+      } else if (/eaddrinuse/i.test(detail)) {
+        this.sendError(`Port ${this.actions.getState().server.port} is already in use. Change the local port in Connection settings or stop the other process.`);
+      } else {
+        this.sendError(detail);
+      }
       await this.refresh();
     }
   }
@@ -153,8 +162,8 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
     await vscode.env.openExternal(vscode.Uri.parse(url.toString()));
   }
 
-  private sendError(message: string): void {
-    void this.view?.webview.postMessage({ type: 'error', message });
+  private sendError(message: string, action?: string): void {
+    void this.view?.webview.postMessage({ type: 'error', message, ...(action ? { action } : {}) });
   }
 
   private sendNotice(message: string): void {
@@ -186,9 +195,10 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
   <section class="page active" id="page-overview" role="tabpanel" aria-labelledby="tab-overview" data-page="overview">
     <article class="card">
       <span id="server-status" class="status-pill stopped">Server stopped</span>
-      <div id="workspace" class="workspace">No workspace selected</div>
+      <div class="workspace-row"><span>Workspace:</span><strong id="workspace" class="workspace">No workspace selected</strong></div>
       <button id="start-button" class="primary wide" type="button" data-action="start">Start server</button>
       <button id="stop-button" class="secondary wide" type="button" data-action="stop" hidden>Stop server</button>
+      <button id="restart-button" class="secondary wide" type="button" data-action="restart" hidden>Restart server</button>
     </article>
     <div id="restart-notice" class="alert" hidden>Restart the server to apply your saved changes.</div>
     <button id="approval-banner" class="alert" type="button" data-tab-target="approvals" hidden></button>
@@ -256,7 +266,7 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
         </label>
       </article>
       <details class="card advanced-card">
-        <summary><span><strong>Command policy</strong><small>Timeout and executable allow/deny lists</small></span></summary>
+        <summary><span><strong>Command policy</strong><small>Timeout and Configurations</small></span></summary>
         <div class="field">
           <label for="setting-timeout">Command timeout</label>
           <div class="input-suffix"><input id="setting-timeout" type="number" min="1000" max="120000" step="1000" required><span>ms</span></div>

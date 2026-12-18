@@ -30,9 +30,20 @@
     vscode.setState(Object.assign({}, saved, { activeTab: name }));
   }
 
-  function showNotice(message, isError) {
+  function showNotice(message, isError, action) {
     const node = byId('notice');
-    node.textContent = message;
+    node.replaceChildren();
+    const text = document.createElement('span');
+    text.textContent = message;
+    node.appendChild(text);
+    if (action === 'configureConnection') {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'notice-action';
+      button.textContent = 'Configure URL';
+      button.addEventListener('click', () => setTab('connections'));
+      node.appendChild(button);
+    }
     node.className = 'notice visible' + (isError ? ' error' : '');
     if (noticeTimer) clearTimeout(noticeTimer);
     noticeTimer = setTimeout(() => { node.className = 'notice'; }, 6000);
@@ -144,6 +155,7 @@
     byId('start-button').hidden = running;
     byId('start-button').disabled = server.status !== 'stopped';
     byId('stop-button').hidden = !running;
+    byId('restart-button').hidden = !running;
     byId('copy-local-button').disabled = !server.localEndpoint;
     byId('restart-notice').hidden = !server.restartRequired;
     byId('connection-restart-notice').hidden = !server.restartRequired;
@@ -152,7 +164,14 @@
 
     const pending = (state.approvals || []).length;
     byId('approval-banner').hidden = pending === 0;
-    byId('approval-banner').textContent = pending === 1 ? 'Review 1 pending approval' : 'Review ' + pending + ' pending approvals';
+    if (pending > 0) {
+      const firstApproval = state.approvals[0];
+      const detail = firstApproval ? firstApproval.request.summary : 'Review the requested action';
+      byId('approval-banner').textContent = pending === 1
+        ? 'Approval needed · ' + detail + ' · Review'
+        : pending + ' approvals waiting · ' + detail + ' · Review all';
+      byId('approval-banner').title = firstApproval ? firstApproval.request.action : 'Pending approvals';
+    }
 
     if (!connectionDirty) {
       byId('connection-public-url').value = settings.publicUrl;
@@ -266,7 +285,7 @@
     const message = event.data;
     if (!message || typeof message !== 'object') return;
     if (message.type === 'state') render(message.state);
-    else if (message.type === 'error') showNotice(message.message, true);
+    else if (message.type === 'error') showNotice(message.message, true, message.action);
     else if (message.type === 'notice') {
       if (String(message.message).includes('copied')) flashCopied();
       if (String(message.message).startsWith('Connection saved.')) connectionDirty = false;

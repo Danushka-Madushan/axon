@@ -35,6 +35,12 @@ interface RunningServer {
   readonly settingsSignature: string;
 }
 
+async function restartMcpIo(context: vscode.ExtensionContext): Promise<void> {
+  logExtension('info', 'Restart requested from the MCP-IO sidebar.');
+  await stopMcpIo();
+  await startMcpIo(context);
+}
+
 let running: RunningServer | undefined;
 let startPromise: Promise<void> | undefined;
 let starting = false;
@@ -180,6 +186,17 @@ async function startMcpIo(context: vscode.ExtensionContext): Promise<void> {
         publicUrl: config.publicUrl ?? settings.publicUrl,
         settingsSignature: settingsSignature(settings),
       };
+
+      logExtension('info', 'Checking the local server listener…');
+      try {
+        const healthResponse = await fetch(`http://127.0.0.1:${config.port}/`, {
+          signal: AbortSignal.timeout(3_000),
+        });
+        logExtension('info', `Server self-check passed (HTTP ${healthResponse.status}; listener is responding).`);
+      } catch (healthError) {
+        running = undefined;
+        throw new Error(`The server started but its self-check could not reach http://127.0.0.1:${config.port}/. ${errorText(healthError)}`);
+      }
 
       logExtension('info', 'MCP server started.');
       logExtension('info', `Workspace roots: ${basename(workspace.root)}`);
@@ -344,6 +361,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     getState: () => getSidebarState(context),
     start: () => startMcpIo(context),
     stop: () => stopMcpIo(),
+    restart: () => restartMcpIo(context),
     saveSettings: saveSidebarSettings,
     resolveApproval: (id, approved) => running?.approvalProvider.resolve(id, approved) ?? false,
   });
