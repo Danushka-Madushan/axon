@@ -46,6 +46,30 @@ describe('tunnel foundation', () => {
     assert.equal(manager.getSnapshot().managed, false);
   });
 
+  it('monitors provider health and recovers its status when connectivity returns', async () => {
+    let connected = true;
+    const provider: TunnelProvider = {
+      id: 'ngrok',
+      prepare: async () => ({ publicOrigin: 'https://stable.example.com', session: {} }),
+      start: async () => undefined,
+      isConnected: async () => connected,
+      stop: async () => undefined,
+      reconcileLocalOrigin: async () => undefined,
+    };
+    const manager = new TunnelManager({ provider, external: { publicOrigin: 'https://manual.example.com' }, localPort: 3000 });
+    await manager.prepare();
+    await manager.start();
+    assert.equal(manager.getSnapshot().state, 'connected');
+    connected = false;
+    assert.equal((await manager.refreshHealth()).state, 'failed');
+    connected = true;
+    const recovered = await manager.refreshHealth();
+    assert.equal(recovered.state, 'connected');
+    assert.equal(recovered.lastError, null);
+    assert.ok(recovered.lastConnectedAt);
+    await manager.stop();
+  });
+
   it('rolls back a provider when health verification fails', async () => {
     let stopped = 0;
     const provider: TunnelProvider = {

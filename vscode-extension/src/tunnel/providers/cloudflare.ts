@@ -16,7 +16,7 @@ interface CloudflareEnvelope<T> {
 }
 interface ZoneResult { readonly id: string; readonly name: string; readonly account?: { readonly id?: string }; }
 interface TunnelResult { readonly id: string; readonly name: string; readonly account_tag?: string; readonly config_src?: string; }
-interface TunnelConfiguration { readonly config?: { readonly ingress?: readonly IngressRule[] }; }
+interface TunnelConfiguration { readonly config?: { readonly ingress?: readonly IngressRule[]; readonly [key: string]: unknown }; }
 interface IngressRule { readonly hostname?: string; readonly service?: string; }
 type TunnelTokenResult = string;
 interface DnsRecord { readonly id: string; readonly name: string; readonly type: string; readonly content: string; readonly proxied: boolean; readonly comment?: string | null; }
@@ -74,16 +74,21 @@ export class CloudflareTunnelProvider implements TunnelProvider {
     this.fetcher = options.fetcher ?? fetch;
   }
 
-  public async prepare(localOrigin: string): Promise<PreparedTunnel> {
-    if (this.process) throw new Error('The MCP-IO cloudflared process is already running.');
-    validateLocalOrigin(localOrigin);
+  public async validateCredentials(): Promise<void> {
     const zone = await this.get<ZoneResult>(`/zones/${this.options.zoneId}`);
     if (zone.id !== this.options.zoneId || zone.account?.id !== this.options.accountId) {
       throw new Error('The selected Cloudflare Zone ID does not belong to the selected Account ID.');
     }
-    if (this.hostname !== zone.name && !this.hostname.endsWith(`.${zone.name}`)) {
-      throw new Error(`Hostname must belong to the selected Cloudflare zone (${zone.name}).`);
+    const zoneName = validateHostname(zone.name);
+    if (this.hostname !== zoneName && !this.hostname.endsWith(`.${zoneName}`)) {
+      throw new Error(`Hostname must belong to the selected Cloudflare zone (${zoneName}).`);
     }
+  }
+
+  public async prepare(localOrigin: string): Promise<PreparedTunnel> {
+    if (this.process) throw new Error('The MCP-IO cloudflared process is already running.');
+    validateLocalOrigin(localOrigin);
+    await this.validateCredentials();
 
     const tunnel = this.options.tunnelId
       ? await this.getExistingTunnel(this.options.tunnelId)
@@ -132,7 +137,7 @@ export class CloudflareTunnelProvider implements TunnelProvider {
   }
 
   public async isConnected(): Promise<boolean> {
-    if (!this.process || this.process.child.exitCode !== null || this.process.child.signalCode !== null) return false;
+    if (!this.process || !this.process.pid || this.process.child.exitCode !== null || this.process.child.signalCode !== null) return false;
     try {
       return await this.readHaConnections() > 0;
     } catch {
@@ -186,6 +191,7 @@ export class CloudflareTunnelProvider implements TunnelProvider {
     }
     await this.put(path, {
       config: {
+        ...(current.config ?? {}),
         ingress: [
           { hostname: this.hostname, service: localOrigin },
           { service: 'http_status:404' },
@@ -204,11 +210,11 @@ export class CloudflareTunnelProvider implements TunnelProvider {
     const ownershipComment = `${OWNERSHIP_PREFIX}: ${tunnelId}`;
 
     if (this.options.dnsRecordId) {
-      const owned = exact.find(record =>
+      const owned = exact.length === 1 ? exact.find(record =>
         record.id === this.options.dnsRecordId &&
         record.type === 'CNAME' &&
         record.comment === ownershipComment,
-      );
+      ) : undefined;
       if (owned) {
         return this.patch<DnsRecord>(`/zones/${this.options.zoneId}/dns_records/${owned.id}`, {
           type: 'CNAME', name: this.hostname, content: target, proxied: true, comment: ownershipComment,
@@ -220,7 +226,7 @@ export class CloudflareTunnelProvider implements TunnelProvider {
       if (exact.length === 1 && exact[0]?.type === 'CNAME' && exact[0].content.toLowerCase().replace(/\.$/, '') === target && exact[0].proxied) {
         return exact[0];
       }
-      throw new Error(`DNS conflict: ${this.hostname} already has a record not provably managed by this MCP-IO tunnel. No DNS changes were made.`);
+      throw new Error(`DNS conflict: ${this.hostname} already has a record not provably managed by this MCP-IO tunnel. No DNS changes were made. Review existing A, AAAA or CNAME records in Cloudflare DNS, then retry or choose another hostname.`);
     }
 
     return this.post<DnsRecord>(`/zones/${this.options.zoneId}/dns_records`, {
@@ -236,7 +242,7 @@ export class CloudflareTunnelProvider implements TunnelProvider {
     const deadline = Date.now() + (this.options.startupTimeoutMs ?? 30_000);
     let lastError = 'cloudflared metrics endpoint has not started.';
     while (Date.now() < deadline) {
-      if (!this.process || this.process.child.exitCode !== null || this.process.child.signalCode !== null) {
+      if (!this.process || !this.process.pid || this.process.child.exitCode !== null || this.process.child.signalCode !== null) {
         throw new Error(`cloudflared exited before connecting to Cloudflare. ${this.process?.output() ?? ''}`.trim());
       }
       try {

@@ -4,7 +4,7 @@
 **Roadmap item:** 1 — Manage ngrok and Cloudflare Tunnel from the sidebar  
 **Target implementation branch:** `feature/tunnel-provider-management`  
 **Starting branch:** `main`  
-**Status:** Phase 1 complete; ngrok and Cloudflare provider modules implemented; sidebar/server integration remains
+**Status:** Provider modules complete; Phase 4 sidebar and startup integration in progress
 **Scope:** This document is the implementation source of truth for Feature 01. Keep it updated when implementation decisions change.
 
 ---
@@ -154,6 +154,7 @@ Scope the token to the selected account and selected zone. Cloudflare's current 
 - List DNS Records API: https://developers.cloudflare.com/api/dns/records/methods/list/
 - Create DNS Record API: https://developers.cloudflare.com/api/dns/records/methods/create/
 - Update DNS Record API: https://developers.cloudflare.com/api/dns/records/methods/edit/
+- Tunnel run parameters (including `TUNNEL_TOKEN` and loopback metrics): https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/run-parameters/
 - Tunnel metrics: https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/monitor-tunnels/metrics/
 - Tunnel concepts and setup: https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/
 
@@ -223,7 +224,7 @@ Add a **Tunnel Provider** section to the existing **Connections** tab. Do not cr
 
 - CLI detection/version and installation state.
 - Official download link and **Check again** action when missing.
-- Authtoken input, Save/Replace and Remove actions.
+- Save/Replace and Remove actions. The sidebar opens a VS Code password input for the Authtoken so the secret never travels in a webview message.
 - Domain selection: account-assigned stable Dev Domain by default; optional reserved/custom domain.
 - Local forwarding target shown read-only and derived from the MCP-IO server port.
 - Test configuration, Start tunnel, Stop tunnel and Restart tunnel controls.
@@ -232,7 +233,7 @@ Add a **Tunnel Provider** section to the existing **Connections** tab. Do not cr
 
 - cloudflared detection/version and installation state.
 - Official download link and **Check again** action when missing.
-- Account ID, Zone ID and scoped API token inputs.
+- Account ID and Zone ID fields; the scoped API token is entered through a VS Code password input opened from the sidebar.
 - Hostname input/validation.
 - Tunnel name/ID displayed as managed metadata.
 - Local forwarding target shown read-only and derived from the MCP-IO server port.
@@ -270,6 +271,23 @@ Also display:
 
 Use separate server and tunnel status indicators. A running MCP-IO server does not imply a connected tunnel, and a configured tunnel does not imply that its process is running.
 
+### Phase 4 implementation progress
+
+- [x] Prepare the selected provider before `createHttpApp()` so OAuth issuer/resource metadata use the actual public origin.
+- [x] Start the loopback MCP-IO listener before starting the Cloudflare connector.
+- [x] Verify provider health and retry public HTTPS reachability before reporting Connected.
+- [x] Re-check provider process/connection health periodically and update the tunnel state when connectivity drops or recovers.
+- [x] Roll back the managed tunnel, HTTP app and listener after startup failure; preserve Cloudflare resources.
+- [x] Add provider selection and External / Manual, ngrok and Cloudflare forms to the existing Connections tab.
+- [x] Add CLI detection, official installation links, Check CLI and Check setup actions.
+- [x] Add Start / Stop / Restart tunnel controls while keeping server and tunnel status separate.
+- [x] Store provider settings and Cloudflare metadata in extension state; store all credentials in SecretStorage.
+- [x] Collect credentials through a VS Code password input opened from the sidebar, not through webview messages.
+- [x] Apply public-origin or port changes through a coordinated MCP-IO restart so OAuth metadata cannot drift from the active tunnel.
+- [ ] Complete real-account smoke tests, extension-host reload checks and final README/troubleshooting documentation.
+
+**Phase 4 progress:** Backend orchestration and sidebar controls are implemented and compile. Automated checks currently pass (154 tests, 0 failures); real ngrok/Cloudflare accounts and interactive VS Code host testing are still required before acceptance.
+
 ## 6. Credential and process security
 
 ### Secret storage
@@ -289,6 +307,8 @@ Use ordinary settings or extension storage only for non-secret metadata:
 - Provider-specific non-secret options.
 - MCP-IO local port (existing setting).
 
+Secret entry must use VS Code's host password input opened by a sidebar action. Do not include secret values in `postMessage` payloads; webview messages may request that a credential prompt be opened, but carry only the provider identifier.
+
 Secrets must never be written to:
 
 - VS Code settings JSON.
@@ -298,7 +318,7 @@ Secrets must never be written to:
 - Webview state or ordinary webview messages.
 - Error messages or crash reports.
 
-The UI must not repopulate secret inputs after a successful save. Show a simple **Credential saved** indicator and explicit Replace / Remove actions.
+The UI must not repopulate secret inputs after a successful save. Show a simple **Credential saved** indicator and explicit Save / Replace and Remove actions. The password prompt closes after saving.
 
 ### Child-process rules
 
@@ -423,7 +443,7 @@ The manager should own rollback and overall state transitions.
 - [ ] Wire missing-CLI guidance and Check again action into the sidebar.
 - [ ] Add a documented real-account smoke test using a dedicated test zone and scoped token.
 
-**Phase 3 progress:** The provider implementation and 12 mocked tests are in place. Provisioning persists the tunnel ID before later API operations so retry can reuse the saved tunnel; it intentionally preserves Cloudflare resources on failure/Stop rather than deleting remote resources automatically. Shared CLI detection and the official download URL are available. Sidebar credential forms, missing-CLI guidance UI and real-account smoke testing remain for the integration/acceptance phases.
+**Phase 3 progress:** The provider implementation and 13 mocked tests are in place. Provisioning persists the tunnel ID before later API operations so retry can reuse the saved tunnel; it intentionally preserves Cloudflare resources on failure/Stop rather than deleting remote resources automatically. Shared CLI detection and the official download URL are available. Sidebar credential forms, missing-CLI guidance UI and real-account smoke testing remain for the integration/acceptance phases.
 
 **Exit condition:** A user with a Cloudflare-managed domain and appropriately scoped API token can provision and operate a dedicated MCP-IO tunnel from the sidebar without manually writing tunnel configuration or DNS records.
 
@@ -543,6 +563,7 @@ Use official documentation as the source of truth and verify API paths, CLI flag
 - List DNS Records API: https://developers.cloudflare.com/api/dns/records/methods/list/
 - Create DNS Record API: https://developers.cloudflare.com/api/dns/records/methods/create/
 - Update DNS Record API: https://developers.cloudflare.com/api/dns/records/methods/edit/
+- Tunnel run parameters (including `TUNNEL_TOKEN` and loopback metrics): https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/run-parameters/
 - Tunnel metrics: https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/monitor-tunnels/metrics/
 
 ### VS Code

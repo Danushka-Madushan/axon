@@ -9,6 +9,25 @@ export class TunnelManager {
     this.state = { provider: provider?.id ?? 'external', state: provider ? 'not-configured' : 'configured', publicOrigin: externalOrigin, localOrigin: localTunnelOrigin(options.localPort), managed: provider !== null, lastError: null, lastConnectedAt: null };
   }
   public getSnapshot(): TunnelSnapshot { return { ...this.state }; }
+  public async refreshHealth(): Promise<TunnelSnapshot> {
+    const provider = this.options.provider;
+    if (!provider || (this.state.state !== 'connected' && this.state.state !== 'failed')) return this.getSnapshot();
+    await this.serialize(async () => {
+      if (this.state.state !== 'connected' && this.state.state !== 'failed') return;
+      try {
+        const connected = await provider.isConnected();
+        if (connected) {
+          const wasConnected = this.state.state === 'connected';
+          this.state = { ...this.state, state: 'connected', lastError: null, lastConnectedAt: wasConnected ? this.state.lastConnectedAt : Date.now() };
+        } else {
+          this.state = { ...this.state, state: 'failed', lastError: this.state.lastError ?? 'Tunnel health check failed: the provider is no longer connected.' };
+        }
+      } catch (error) {
+        this.state = { ...this.state, state: 'failed', lastError: safeError(error) };
+      }
+    });
+    return this.getSnapshot();
+  }
   public async prepare(): Promise<string> {
     if (!this.options.provider) { this.state = { ...this.state, state: 'configured' }; return this.state.publicOrigin ?? validateHttpsOrigin(this.options.external.publicOrigin); }
     return this.serialize(async () => {

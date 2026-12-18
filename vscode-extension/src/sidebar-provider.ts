@@ -1,5 +1,7 @@
 import * as vscode from 'vscode';
 import type { PendingApprovalSnapshot } from './approval-provider.js';
+import type { TunnelSettings } from './tunnel/settings.js';
+import type { TunnelSnapshot } from './tunnel/types.js';
 
 export interface SidebarSettings {
   readonly port: number;
@@ -22,6 +24,12 @@ export interface SidebarState {
     readonly restartRequired: boolean;
   };
   readonly settings: SidebarSettings;
+  readonly tunnel: {
+    readonly settings: TunnelSettings;
+    readonly snapshot: TunnelSnapshot;
+    readonly cli: { readonly installed: boolean | null; readonly executablePath: string | null; readonly version: string | null; readonly error: string | null; readonly installGuideUrl: string | null };
+    readonly credentials: { readonly ngrok: boolean; readonly cloudflareApi: boolean; readonly cloudflareTunnel: boolean };
+  };
   readonly approvals: readonly PendingApprovalSnapshot[];
 }
 
@@ -30,7 +38,15 @@ export interface SidebarActions {
   start(): Promise<void>;
   stop(): Promise<void>;
   restart(): Promise<void>;
+  startTunnel(): Promise<void>;
+  stopTunnel(): Promise<void>;
+  restartTunnel(): Promise<void>;
   saveSettings(settings: SidebarSettings): Promise<void>;
+  saveTunnelSettings(settings: TunnelSettings): Promise<void>;
+  requestTunnelCredential(provider: 'ngrok' | 'cloudflare'): Promise<boolean>;
+  removeTunnelCredential(provider: 'ngrok' | 'cloudflare'): Promise<void>;
+  checkTunnelCli(): Promise<void>;
+  checkTunnelConfiguration(): Promise<void>;
   resolveApproval(id: string, approved: boolean): boolean;
 }
 
@@ -40,6 +56,8 @@ interface WebviewMessage {
   readonly id?: unknown;
   readonly approved?: unknown;
   readonly settings?: unknown;
+  readonly tunnelSettings?: unknown;
+  readonly provider?: unknown;
 }
 
 const VIEW_ID = 'mcp-io.sidebar';
@@ -93,6 +111,9 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
           if (message.action === 'start') await this.actions.start();
           else if (message.action === 'stop') await this.actions.stop();
           else if (message.action === 'restart') await this.actions.restart();
+          else if (message.action === 'startTunnel') await this.actions.startTunnel();
+          else if (message.action === 'stopTunnel') await this.actions.stopTunnel();
+          else if (message.action === 'restartTunnel') await this.actions.restartTunnel();
           else if (message.action === 'copyLocal') await this.copyEndpoint('localEndpoint');
           else if (message.action === 'copyPublic') await this.copyEndpoint('publicEndpoint');
           else if (message.action === 'copyTarget') {
@@ -101,12 +122,48 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
             this.sendNotice('Tunnel target copied.');
           }
           else if (message.action === 'openPublic') await this.openPublicEndpoint();
+          else if (message.action === 'checkTunnelCli') {
+            await this.actions.checkTunnelCli();
+            const cli = this.actions.getState().tunnel.cli;
+            if (cli.installed) this.sendNotice('Tunnel CLI is ready.');
+            else this.sendError('Tunnel CLI was not found. Use the official installation guide, then select Check CLI again.');
+          }
+          else if (message.action === 'checkTunnelConfiguration') {
+            await this.actions.checkTunnelConfiguration();
+            this.sendNotice('Local configuration checks passed. Provider write permissions are verified during provisioning.');
+          }
+          else if (message.action === 'openTunnelInstallGuide') await this.openTunnelInstallGuide();
+          else if (message.action === 'removeNgrokCredential') {
+            await this.actions.removeTunnelCredential('ngrok');
+            this.sendNotice('ngrok credential removed.');
+          }
+          else if (message.action === 'removeCloudflareCredential') {
+            await this.actions.removeTunnelCredential('cloudflare');
+            this.sendNotice('Cloudflare API credential removed.');
+          }
           break;
         case 'approval':
           if (typeof message.id === 'string' && message.id.length <= 64 && typeof message.approved === 'boolean') {
             if (!this.actions.resolveApproval(message.id, message.approved)) {
               this.sendError('This approval has already expired or was resolved.');
             }
+          }
+          break;
+        case 'saveTunnelSettings':
+          if (!isTunnelSettings(message.tunnelSettings)) {
+            this.sendError('Tunnel settings were invalid. Review the provider fields and try again.');
+            return;
+          }
+          await this.actions.saveTunnelSettings(message.tunnelSettings);
+          this.sendNotice('Tunnel settings saved. Restart MCP-IO to apply provider changes.');
+          break;
+        case 'requestTunnelCredential':
+          if (message.provider !== 'ngrok' && message.provider !== 'cloudflare') {
+            this.sendError('Select a supported tunnel provider first.');
+            return;
+          }
+          if (await this.actions.requestTunnelCredential(message.provider)) {
+            this.sendNotice('Credential saved securely in VS Code. The secret is not sent through the webview.');
           }
           break;
         case 'saveSettings':
@@ -152,6 +209,14 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
     this.sendNotice('MCP endpoint copied to the clipboard.');
   }
 
+  private async openTunnelInstallGuide(): Promise<void> {
+    const url = this.actions.getState().tunnel.cli.installGuideUrl;
+    if (!url) throw new Error('No installation guide is available for External / Manual mode.');
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:') throw new Error('Only an official HTTPS installation guide can be opened.');
+    await vscode.env.openExternal(vscode.Uri.parse(parsed.toString()));
+  }
+
   private async openPublicEndpoint(): Promise<void> {
     const endpoint = this.actions.getState().server.publicEndpoint;
     if (!endpoint) throw new Error('Configure a public HTTPS URL first.');
@@ -195,6 +260,7 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
   <section class="page active" id="page-overview" role="tabpanel" aria-labelledby="tab-overview" data-page="overview">
     <article class="card">
       <span id="server-status" class="status-pill stopped">Server stopped</span>
+      <div class="workspace-row"><span>Tunnel:</span><strong id="tunnel-overview-status" class="workspace">Not configured</strong></div>
       <div class="workspace-row"><span>Workspace:</span><strong id="workspace" class="workspace">No workspace selected</strong></div>
       <button id="start-button" class="primary wide" type="button" data-action="start">Start server</button>
       <button id="stop-button" class="secondary wide" type="button" data-action="stop" hidden>Stop server</button>
@@ -220,12 +286,38 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
   </section>
 
   <section class="page" id="page-connections" role="tabpanel" aria-labelledby="tab-connections" data-page="connections" hidden>
-    <h2 class="page-title">Remote access</h2>
-    <form id="connection-form" class="card form-card">
+    <h2 class="page-title">Tunnel provider</h2>
+    <article class="card">
       <div class="field">
+        <label for="tunnel-provider">Provider</label>
+        <select id="tunnel-provider">
+          <option value="external">External / Manual</option>
+          <option value="ngrok">ngrok</option>
+          <option value="cloudflare">Cloudflare Tunnel</option>
+        </select>
+        <span class="field-hint">MCP-IO manages only the provider process it starts.</span>
+      </div>
+      <div class="card-head"><span class="card-label">Tunnel status</span><strong id="tunnel-state">Not configured</strong></div>
+      <div id="tunnel-last-connected" class="field-hint"></div>
+      <div id="tunnel-cli-status" class="field-hint">Checking provider CLI…</div>
+      <button id="tunnel-install-guide" class="text-button" type="button" data-action="openTunnelInstallGuide" hidden>Open official installation guide</button>
+      <div class="actions">
+        <button id="check-tunnel-cli" class="secondary" type="button" data-action="checkTunnelCli">Check CLI</button>
+        <button id="check-tunnel-configuration" class="secondary" type="button" data-action="checkTunnelConfiguration">Check setup</button>
+      </div>
+      <div id="tunnel-controls" class="actions" hidden>
+        <button id="start-tunnel-button" class="primary" type="button" data-action="startTunnel">Start server + tunnel</button>
+        <button id="stop-tunnel-button" class="danger" type="button" data-action="stopTunnel" hidden>Stop tunnel</button>
+        <button id="restart-tunnel-button" class="secondary" type="button" data-action="restartTunnel" hidden>Restart tunnel</button>
+      </div>
+      <div id="tunnel-error" class="inline-warning" hidden></div>
+    </article>
+
+    <form id="connection-form" class="card form-card">
+      <div id="external-url-field" class="field">
         <label for="connection-public-url">Public HTTPS URL</label>
         <input id="connection-public-url" class="connection-value" type="url" inputmode="url" placeholder="https://mcp.example.com" spellcheck="false" autocomplete="url">
-        <span class="field-hint">Enter the origin only — no path.</span>
+        <span class="field-hint">External / Manual only. Enter the origin, without a path.</span>
       </div>
       <div class="field port-field">
         <label for="connection-port">Local port</label>
@@ -233,13 +325,77 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
       </div>
       <button class="primary save-button" type="submit">Save connection</button>
     </form>
-    <div id="connection-restart-notice" class="inline-warning" hidden>Restart the server to apply the saved connection.</div>
-    <article class="card">
-      <div class="card-head"><span class="card-label">Tunnel target</span><button class="text-button" type="button" data-action="copyTarget">Copy</button></div>
-      <div id="tunnel-target" class="endpoint">http://127.0.0.1:3000</div>
-      <span class="field-hint">Forward your HTTPS URL to this address.</span>
+
+    <form id="tunnel-settings-form" class="card form-card">
+      <div id="ngrok-fields" hidden>
+        <div class="field">
+          <label for="ngrok-executable">ngrok executable path (optional)</label>
+          <input id="ngrok-executable" type="text" spellcheck="false" placeholder="Detected from PATH">
+        </div>
+        <div class="field">
+          <label for="ngrok-domain">Reserved domain (optional)</label>
+          <input id="ngrok-domain" type="url" inputmode="url" spellcheck="false" placeholder="https://your-domain.ngrok.app">
+          <span class="field-hint">Leave blank to use the stable Dev Domain assigned to your ngrok account.</span>
+        </div>
+      </div>
+      <div id="cloudflare-fields" hidden>
+        <div class="field">
+          <label for="cloudflare-executable">cloudflared executable path (optional)</label>
+          <input id="cloudflare-executable" type="text" spellcheck="false" placeholder="Detected from PATH">
+        </div>
+        <div class="field">
+          <label for="cloudflare-account">Cloudflare Account ID</label>
+          <input id="cloudflare-account" type="text" spellcheck="false" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="cloudflare-zone">Cloudflare Zone ID</label>
+          <input id="cloudflare-zone" type="text" spellcheck="false" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="cloudflare-hostname">Public hostname</label>
+          <input id="cloudflare-hostname" type="text" spellcheck="false" placeholder="mcp.example.com">
+        </div>
+        <div class="field">
+          <label for="cloudflare-tunnel-name">Dedicated tunnel name</label>
+          <input id="cloudflare-tunnel-name" type="text" spellcheck="false" value="mcp-io">
+          <span id="cloudflare-tunnel-id" class="field-hint">Tunnel ID will be created during provisioning.</span>
+        </div>
+        <span class="field-hint">MCP-IO creates a remotely-managed tunnel and preserves it when you stop the server.</span>
+      </div>
+      <button class="primary save-button" type="submit">Save provider settings</button>
+    </form>
+
+    <article id="ngrok-credential-card" class="card" hidden>
+      <div class="field">
+        <strong>ngrok Authtoken</strong>
+        <span id="ngrok-credential-status" class="field-hint">Not saved</span>
+      </div>
+      <div class="actions">
+        <button class="primary" type="button" data-action="saveNgrokCredential">Save / Replace token</button>
+        <button class="danger" type="button" data-action="removeNgrokCredential">Remove</button>
+      </div>
     </article>
-    <p class="page-footnote">Keep the public URL stable. Changing it may require reconnecting your MCP client.</p>
+
+    <article id="cloudflare-credential-card" class="card" hidden>
+      <div class="field">
+        <strong>Cloudflare API token</strong>
+        <span id="cloudflare-credential-status" class="field-hint">Not saved</span>
+        <span id="cloudflare-connector-status" class="field-hint">Connector token is created automatically during provisioning.</span>
+        <span class="field-hint">Required permissions: Cloudflare Tunnel Write, DNS Read and DNS Write. Scope DNS access to the selected zone.</span>
+      </div>
+      <div class="actions">
+        <button class="primary" type="button" data-action="saveCloudflareCredential">Save / Replace token</button>
+        <button class="danger" type="button" data-action="removeCloudflareCredential">Remove</button>
+      </div>
+    </article>
+
+    <div id="connection-restart-notice" class="inline-warning" hidden>Restart MCP-IO to apply saved provider changes.</div>
+    <article class="card">
+      <div class="card-head"><span class="card-label">Local tunnel target</span><button class="text-button" type="button" data-action="copyTarget">Copy</button></div>
+      <div id="tunnel-target" class="endpoint">http://127.0.0.1:3000</div>
+      <span class="field-hint">The selected provider forwards to this loopback address.</span>
+    </article>
+    <p class="page-footnote">Changing a public hostname changes the OAuth issuer. Restart MCP-IO and reconnect your MCP client after changing providers or domains.</p>
   </section>
 
   <section class="page" id="page-approvals" role="tabpanel" aria-labelledby="tab-approvals" data-page="approvals" hidden>
@@ -283,6 +439,21 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
 </body>
 </html>`;
   }
+}
+
+function isTunnelSettings(value: unknown): value is TunnelSettings {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const settings = value as Record<string, unknown>;
+  if (!['external', 'ngrok', 'cloudflare'].includes(String(settings['provider']))) return false;
+  const ngrok = settings['ngrok'];
+  const cloudflare = settings['cloudflare'];
+  if (!ngrok || typeof ngrok !== 'object' || !cloudflare || typeof cloudflare !== 'object') return false;
+  const ngrokSettings = ngrok as Record<string, unknown>;
+  const cloudflareSettings = cloudflare as Record<string, unknown>;
+  const ngrokValues = ['executablePath', 'reservedDomain'];
+  const cloudflareValues = ['executablePath', 'accountId', 'zoneId', 'hostname', 'tunnelName', 'tunnelId', 'dnsRecordId'];
+  return ngrokValues.every((key) => typeof ngrokSettings[key] === 'string' && ngrokSettings[key].length <= 1024)
+    && cloudflareValues.every((key) => typeof cloudflareSettings[key] === 'string' && cloudflareSettings[key].length <= 1024);
 }
 
 function isSidebarSettings(value: unknown): value is SidebarSettings {

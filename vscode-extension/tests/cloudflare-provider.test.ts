@@ -189,6 +189,16 @@ describe('Cloudflare Tunnel provider', () => {
     assert.equal(state.dnsRecords[0]?.content, `${TUNNEL_ID}.cfargotunnel.com`);
   });
 
+  it('refuses to update an owned DNS record when other records share the hostname', async () => {
+    const ownershipComment = `Managed by MCP-IO tunnel provider: ${TUNNEL_ID}`;
+    const { provider, state } = createProvider({ tunnelId: TUNNEL_ID, dnsRecordId: 'owned-dns-record' });
+    state.dnsRecords.push({ id: 'owned-dns-record', name: 'mcp.example.com', type: 'CNAME', content: 'old-tunnel.cfargotunnel.com', proxied: true, comment: ownershipComment });
+    state.dnsRecords.push({ id: 'unrelated-aaaa', name: 'mcp.example.com', type: 'AAAA', content: '2001:db8::1', proxied: false });
+    await assert.rejects(provider.prepare('http://127.0.0.1:3000'), /DNS conflict/);
+    assert.equal(state.updateDnsCount, 0);
+    assert.equal(state.createDnsCount, 0);
+  });
+
   it('refuses to overwrite an unrelated DNS record', async () => {
     const { provider, state } = createProvider();
     state.dnsRecords.push({ id: 'existing-a-record', name: 'mcp.example.com', type: 'A', content: '192.0.2.10', proxied: false });

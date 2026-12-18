@@ -2,7 +2,9 @@
   const vscode = acquireVsCodeApi();
   const byId = (id) => document.getElementById(id);
   let latestSettings;
+  let latestTunnelSettings;
   let connectionDirty = false;
+  let tunnelSettingsDirty = false;
   let settingsDirty = false;
   let noticeTimer = null;
 
@@ -129,12 +131,19 @@
     if (!state || typeof state !== 'object' || !state.server || !state.settings) return;
     const server = state.server;
     const settings = state.settings;
+    const tunnel = state.tunnel;
     latestSettings = settings;
+    latestTunnelSettings = tunnel.settings;
 
     const running = server.status === 'running';
     const status = byId('server-status');
     status.textContent = { running: 'Server running', starting: 'Starting server…', stopped: 'Server stopped' }[server.status];
     status.className = 'status-pill ' + server.status;
+    byId('tunnel-overview-status').textContent = running && tunnel.snapshot.provider !== tunnel.settings.provider
+      ? 'Active ' + tunnel.snapshot.provider + ' · selected ' + tunnel.settings.provider + ' (restart required)'
+      : tunnel.settings.provider === 'external'
+        ? 'External / Manual · ' + tunnel.snapshot.state.replace(/-/g, ' ')
+        : tunnel.settings.provider + ' · ' + tunnel.snapshot.state.replace(/-/g, ' ');
     const folder = server.workspace ? server.workspace.split(/[\\/]/).filter(Boolean).pop() : '';
     setEndpoint('workspace', folder, 'No workspace selected');
     byId('workspace').title = server.workspace || '';
@@ -147,13 +156,21 @@
     byId('open-public-button').hidden = !hasRemote;
     byId('configure-connection').hidden = hasRemote;
     byId('remote-hint').textContent = !hasRemote
-      ? 'Add a public HTTPS URL to connect remote MCP clients.'
-      : running
-        ? 'Paste into your MCP client. Your tunnel must also be running.'
-        : 'You can copy this now. Start the server before connecting.';
+      ? (tunnel.settings.provider === 'external' ? 'Add a public HTTPS origin to connect remote MCP clients.' : 'Save provider settings, then start MCP-IO to provision and connect the tunnel.')
+      : tunnel.settings.provider !== 'external'
+        ? (tunnel.snapshot.state === 'connected'
+          ? 'Tunnel connected. Paste this endpoint into your MCP client.'
+          : tunnel.snapshot.state === 'starting'
+            ? 'The tunnel is starting. Wait for its status to become connected.'
+            : running
+              ? 'MCP-IO is running locally. Start the tunnel to restore remote access.'
+              : 'The provider URL is configured. Start MCP-IO to establish the tunnel.')
+        : running
+          ? 'Paste into your MCP client. Your externally managed tunnel must also be running.'
+          : 'You can copy this now. Start the server before connecting.';
 
     byId('start-button').hidden = running;
-    byId('start-button').disabled = server.status !== 'stopped';
+    byId('start-button').disabled = server.status !== 'stopped' || connectionDirty || tunnelSettingsDirty || settingsDirty;
     byId('stop-button').hidden = !running;
     byId('restart-button').hidden = !running;
     byId('copy-local-button').disabled = !server.localEndpoint;
@@ -161,6 +178,52 @@
     byId('connection-restart-notice').hidden = !server.restartRequired;
     byId('access-mode').textContent = settings.readOnly ? 'Read-only' : 'Read and write';
     byId('execution-mode').textContent = settings.enableExec && !settings.readOnly ? 'On' : 'Off';
+    const activeProvider = running ? tunnel.snapshot.provider : tunnel.settings.provider;
+    byId('start-button').textContent = tunnel.settings.provider === 'external' ? 'Start server' : 'Start server + tunnel';
+    byId('stop-button').textContent = activeProvider === 'external' ? 'Stop server' : 'Stop server + tunnel';
+    byId('tunnel-state').textContent = tunnel.snapshot.state.replaceAll('-', ' ');
+    byId('tunnel-last-connected').textContent = tunnel.snapshot.lastConnectedAt
+      ? 'Last connected · ' + new Date(tunnel.snapshot.lastConnectedAt).toLocaleString()
+      : '';
+    byId('tunnel-cli-status').textContent = tunnel.settings.provider === 'external'
+      ? 'No tunnel process is managed in External / Manual mode.'
+      : tunnel.cli.installed === null
+        ? 'Provider CLI has not been checked yet.'
+      : tunnel.cli.installed
+        ? 'CLI ready · ' + (tunnel.cli.version || tunnel.cli.executablePath || 'version unknown')
+        : 'CLI not found. Install it on the VS Code extension host.';
+    byId('tunnel-install-guide').hidden = !tunnel.cli.installGuideUrl;
+    byId('check-tunnel-cli').hidden = tunnel.settings.provider === 'external';
+    byId('check-tunnel-cli').disabled = tunnelSettingsDirty;
+    byId('check-tunnel-configuration').disabled = tunnelSettingsDirty || connectionDirty;
+    byId('tunnel-install-guide').disabled = tunnelSettingsDirty;
+    byId('tunnel-error').textContent = tunnel.snapshot.lastError || tunnel.cli.error || '';
+    byId('tunnel-error').hidden = !tunnel.snapshot.lastError && !tunnel.cli.error;
+    const managedTunnel = activeProvider !== 'external';
+    byId('tunnel-controls').hidden = !managedTunnel;
+    byId('start-tunnel-button').hidden = !managedTunnel || tunnel.snapshot.state === 'connected';
+    const tunnelBusy = tunnel.snapshot.state === 'starting' || tunnel.snapshot.state === 'stopping';
+    byId('start-tunnel-button').disabled = server.status === 'starting' || tunnelBusy || tunnelSettingsDirty || connectionDirty;
+    byId('start-tunnel-button').textContent = running
+      ? (server.restartRequired ? 'Apply provider changes' : 'Start tunnel')
+      : 'Start server + tunnel';
+    byId('stop-tunnel-button').hidden = !managedTunnel || !running || tunnel.snapshot.state !== 'connected';
+    byId('restart-tunnel-button').hidden = !managedTunnel || !running;
+    byId('restart-tunnel-button').textContent = server.restartRequired ? 'Apply changes + restart' : 'Restart tunnel';
+    byId('restart-tunnel-button').disabled = tunnelBusy || tunnelSettingsDirty || connectionDirty || settingsDirty;
+    byId('stop-button').disabled = tunnelBusy;
+    byId('restart-button').disabled = tunnelBusy || connectionDirty || tunnelSettingsDirty || settingsDirty;
+    byId('ngrok-credential-status').textContent = tunnel.credentials.ngrok ? 'Authtoken saved securely in VS Code.' : 'No Authtoken saved.';
+    byId('cloudflare-credential-status').textContent = tunnel.credentials.cloudflareApi ? 'API token saved securely in VS Code.' : 'No API token saved.';
+    byId('cloudflare-connector-status').textContent = tunnel.credentials.cloudflareTunnel ? 'Connector token saved securely in VS Code.' : 'Connector token is created automatically during provisioning.';
+    byId('cloudflare-tunnel-id').textContent = tunnel.settings.cloudflare.tunnelId
+      ? 'Tunnel ID · ' + tunnel.settings.cloudflare.tunnelId
+      : 'Tunnel ID will be created during provisioning.';
+    byId('ngrok-credential-card').hidden = tunnel.settings.provider !== 'ngrok';
+    byId('cloudflare-credential-card').hidden = tunnel.settings.provider !== 'cloudflare';
+    byId('ngrok-fields').hidden = tunnel.settings.provider !== 'ngrok';
+    byId('cloudflare-fields').hidden = tunnel.settings.provider !== 'cloudflare';
+    byId('external-url-field').hidden = tunnel.settings.provider !== 'external';
 
     const pending = (state.approvals || []).length;
     byId('approval-banner').hidden = pending === 0;
@@ -176,6 +239,17 @@
     if (!connectionDirty) {
       byId('connection-public-url').value = settings.publicUrl;
       byId('connection-port').value = String(settings.port);
+    }
+
+    if (!tunnelSettingsDirty) {
+      byId('tunnel-provider').value = tunnel.settings.provider;
+      byId('ngrok-executable').value = tunnel.settings.ngrok.executablePath;
+      byId('ngrok-domain').value = tunnel.settings.ngrok.reservedDomain;
+      byId('cloudflare-executable').value = tunnel.settings.cloudflare.executablePath;
+      byId('cloudflare-account').value = tunnel.settings.cloudflare.accountId;
+      byId('cloudflare-zone').value = tunnel.settings.cloudflare.zoneId;
+      byId('cloudflare-hostname').value = tunnel.settings.cloudflare.hostname;
+      byId('cloudflare-tunnel-name').value = tunnel.settings.cloudflare.tunnelName;
     }
 
     if (!settingsDirty) {
@@ -220,6 +294,10 @@
     const action = target.dataset.action;
     if (action === 'approve' || action === 'deny') {
       send('approval', { id: target.dataset.id, approved: action === 'approve' });
+    } else if (action === 'saveNgrokCredential') {
+      send('requestTunnelCredential', { provider: 'ngrok' });
+    } else if (action === 'saveCloudflareCredential') {
+      send('requestTunnelCredential', { provider: 'cloudflare' });
     } else {
       send('action', { action });
     }
@@ -233,6 +311,27 @@
         port: Number(byId('connection-port').value),
         publicUrl: byId('connection-public-url').value.trim(),
       }),
+    });
+  });
+
+  byId('tunnel-settings-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!latestTunnelSettings) return;
+    send('saveTunnelSettings', {
+      tunnelSettings: {
+        provider: byId('tunnel-provider').value,
+        ngrok: {
+          executablePath: byId('ngrok-executable').value.trim(),
+          reservedDomain: byId('ngrok-domain').value.trim(),
+        },
+        cloudflare: Object.assign({}, latestTunnelSettings.cloudflare, {
+          executablePath: byId('cloudflare-executable').value.trim(),
+          accountId: byId('cloudflare-account').value.trim(),
+          zoneId: byId('cloudflare-zone').value.trim(),
+          hostname: byId('cloudflare-hostname').value.trim(),
+          tunnelName: byId('cloudflare-tunnel-name').value.trim(),
+        }),
+      },
     });
   });
 
@@ -253,6 +352,17 @@
 
   byId('connection-form').addEventListener('input', () => { connectionDirty = true; });
   byId('connection-form').addEventListener('change', () => { connectionDirty = true; });
+  byId('tunnel-settings-form').addEventListener('input', () => { tunnelSettingsDirty = true; });
+  byId('tunnel-settings-form').addEventListener('change', () => { tunnelSettingsDirty = true; });
+  byId('tunnel-provider').addEventListener('change', () => {
+    tunnelSettingsDirty = true;
+    const provider = byId('tunnel-provider').value;
+    byId('ngrok-fields').hidden = provider !== 'ngrok';
+    byId('cloudflare-fields').hidden = provider !== 'cloudflare';
+    byId('external-url-field').hidden = provider !== 'external';
+    byId('ngrok-credential-card').hidden = provider !== 'ngrok';
+    byId('cloudflare-credential-card').hidden = provider !== 'cloudflare';
+  });
   byId('settings-form').addEventListener('input', () => { settingsDirty = true; });
   byId('settings-form').addEventListener('change', () => { settingsDirty = true; });
 
@@ -289,6 +399,7 @@
     else if (message.type === 'notice') {
       if (String(message.message).includes('copied')) flashCopied();
       if (String(message.message).startsWith('Connection saved.')) connectionDirty = false;
+      if (String(message.message).startsWith('Tunnel settings saved.')) tunnelSettingsDirty = false;
       if (String(message.message).startsWith('Settings saved.')) settingsDirty = false;
       showNotice(message.message, false);
     }

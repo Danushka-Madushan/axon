@@ -352,7 +352,9 @@ button.alert {
 
 input[type="text"],
 input[type="url"],
-input[type="number"] {
+input[type="number"],
+input[type="password"],
+select {
   width: 100%;
   min-width: 0;
   height: 34px;
@@ -366,6 +368,24 @@ input[type="number"] {
 input.connection-value {
   font-family: var(--mono);
   font-size: 12px;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.inline-warning {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--warn);
+  border-radius: 4px;
+  color: var(--vscode-foreground);
+  background: color-mix(in srgb, var(--warn) 11%, transparent);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .input-suffix {

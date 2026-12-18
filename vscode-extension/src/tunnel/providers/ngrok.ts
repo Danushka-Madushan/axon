@@ -89,11 +89,10 @@ export class NgrokProvider implements TunnelProvider {
   public async start(prepared: PreparedTunnel): Promise<void> {
     const session = prepared.session as NgrokSession | null;
     if (!session || session !== this.session) throw new Error('The ngrok preparation session is no longer active.');
-    if (!this.process || this.process.child.exitCode !== null || this.process.child.signalCode !== null) {
+    if (!this.process || !this.process.pid || this.process.child.exitCode !== null || this.process.child.signalCode !== null) {
       throw new Error('The ngrok agent process is not running.');
     }
     await this.assertOriginReachable(session.localOrigin, 'local MCP-IO listener');
-    await this.assertOriginReachable(session.publicOrigin, 'public ngrok endpoint');
   }
 
   public async isConnected(): Promise<boolean> {
@@ -132,7 +131,7 @@ export class NgrokProvider implements TunnelProvider {
     const deadline = Date.now() + (this.options.startupTimeoutMs ?? 20_000);
     let lastError = 'The ngrok endpoint has not appeared yet.';
     while (Date.now() < deadline) {
-      if (!this.process || this.process.child.exitCode !== null || this.process.child.signalCode !== null) {
+      if (!this.process || !this.process.pid || this.process.child.exitCode !== null || this.process.child.signalCode !== null) {
         throw new Error(`ngrok exited before its endpoint became ready. ${this.process?.output() ?? ''}`.trim());
       }
       try {
@@ -161,7 +160,10 @@ export class NgrokProvider implements TunnelProvider {
 
   private async assertOriginReachable(origin: string, label: string): Promise<void> {
     try {
-      await this.fetcher(origin, { redirect: 'manual', signal: AbortSignal.timeout(5_000) });
+      const response = await this.fetcher(origin, { redirect: 'manual', signal: AbortSignal.timeout(5_000) });
+      const status = response.status;
+      await response.body?.cancel().catch(() => undefined);
+      if (status >= 500) throw new Error(`The ${label} returned HTTP ${status}.`);
     } catch {
       throw new Error(`The ${label} is not reachable yet.`);
     }
