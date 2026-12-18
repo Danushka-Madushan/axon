@@ -1,0 +1,43 @@
+import { validateHttpsOrigin } from './url-validation.js';
+import { localTunnelOrigin } from './types.js';
+import type { TunnelManagerOptions, TunnelSnapshot, PreparedTunnel } from './types.js';
+export class TunnelManager {
+  private state: TunnelSnapshot; private prepared: PreparedTunnel | undefined; private operation: Promise<void> | undefined;
+  public constructor(private readonly options: TunnelManagerOptions) {
+    const provider = options.provider;
+    const externalOrigin = provider ? null : validateHttpsOrigin(options.external.publicOrigin);
+    this.state = { provider: provider?.id ?? 'external', state: provider ? 'not-configured' : 'configured', publicOrigin: externalOrigin, localOrigin: localTunnelOrigin(options.localPort), managed: provider !== null, lastError: null, lastConnectedAt: null };
+  }
+  public getSnapshot(): TunnelSnapshot { return { ...this.state }; }
+  public async prepare(): Promise<string> {
+    if (!this.options.provider) { this.state = { ...this.state, state: 'configured' }; return this.state.publicOrigin ?? validateHttpsOrigin(this.options.external.publicOrigin); }
+    return this.serialize(async () => {
+      this.state = { ...this.state, state: 'starting', lastError: null };
+      try { this.prepared = await this.options.provider!.prepare(this.state.localOrigin); const origin = validateHttpsOrigin(this.prepared.publicOrigin); this.state = { ...this.state, publicOrigin: origin, state: 'configured' }; return origin; }
+      catch (error) { this.state = { ...this.state, state: 'failed', lastError: safeError(error) }; await this.options.provider!.stop().catch(() => undefined); throw error; }
+    });
+  }
+  public async start(): Promise<void> {
+    const provider = this.options.provider; if (!provider) return; if (!this.prepared) throw new Error('Prepare the tunnel provider before starting its connector.');
+    await this.serialize(async () => {
+      this.state = { ...this.state, state: 'starting', lastError: null };
+      try { await provider.start(this.prepared!); if (!await provider.isConnected()) throw new Error('Tunnel process started but provider health check is not connected.'); this.state = { ...this.state, state: 'connected', lastConnectedAt: Date.now() }; }
+      catch (error) { this.state = { ...this.state, state: 'failed', lastError: safeError(error) }; await provider.stop().catch(() => undefined); throw error; }
+    });
+  }
+  public async stop(): Promise<void> {
+    const provider = this.options.provider; if (!provider) return;
+    await this.serialize(async () => { this.state = { ...this.state, state: 'stopping' }; try { await provider.stop(); this.state = { ...this.state, state: 'stopped' }; } catch (error) { this.state = { ...this.state, state: 'failed', lastError: safeError(error) }; throw error; } });
+  }
+  public async reconcilePort(port: number): Promise<void> {
+    const next = localTunnelOrigin(port); const provider = this.options.provider;
+    if (!provider) { this.state = { ...this.state, localOrigin: next }; return; }
+    await this.serialize(async () => { const previous = this.state.localOrigin; try { await provider.reconcileLocalOrigin(next); this.state = { ...this.state, localOrigin: next }; } catch (error) { this.state = { ...this.state, lastError: `Could not update tunnel target from ${previous} to ${next}: ${safeError(error)}` }; throw error; } });
+  }
+  private async serialize<T>(operation: () => Promise<T>): Promise<T> {
+    while (this.operation) await this.operation;
+    let release!: () => void; const lock = new Promise<void>(resolve => { release = resolve; }); this.operation = lock;
+    try { return await operation(); } finally { this.operation = undefined; release(); }
+  }
+}
+function safeError(error: unknown): string { return (error instanceof Error ? error.message : 'Unknown tunnel provider error.').replace(/[\r\n\0]/g, ' ').slice(0, 500); }

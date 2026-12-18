@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { detectCli } from '../src/tunnel/cli-detector.js';
+import { createManagedProcess } from '../src/tunnel/process-manager.js';
+
+describe('tunnel process and CLI foundation', () => {
+  it('detects an executable and reads its version without a shell', async () => {
+    const result = await detectCli({ executable: 'node', customPath: process.execPath, versionArgs: ['--version'] });
+    assert.equal(result.installed, true);
+    assert.equal(result.executablePath, process.execPath);
+    assert.match(result.version ?? '', /^v\d+/);
+  });
+
+  it('rejects relative custom executable paths', async () => {
+    const result = await detectCli({ executable: 'ngrok', customPath: './ngrok' });
+    assert.equal(result.installed, false);
+    assert.match(result.error ?? '', /absolute/);
+  });
+
+  it('redacts secrets even when output is split across chunks', async () => {
+    const logged: string[] = [];
+    const secret = 'tunnel-secret-value';
+    const child = createManagedProcess({
+      executable: process.execPath,
+      args: ['-e', `process.stdout.write('prefix-tunnel-'); setTimeout(() => process.stdout.write('secret-value-suffix'), 20)`],
+      secrets: [secret],
+      logger: (_level, message) => logged.push(message),
+    });
+    await child.exited;
+    assert.equal(child.output().includes(secret), false);
+    assert.equal(logged.join('').includes(secret), false);
+    assert.match(child.output(), /prefix-\[REDACTED\]-suffix/);
+  });
+
+  it('bounds captured output and stops only its owned process', async () => {
+    const child = createManagedProcess({
+      executable: process.execPath,
+      args: ['-e', `process.stdout.write('x'.repeat(12000)); setInterval(() => {}, 1000)`],
+      maxOutputBytes: 2048,
+    });
+    await new Promise(resolve => setTimeout(resolve, 80));
+    assert.ok(Buffer.byteLength(child.output()) <= 2048);
+    await child.stop();
+    const result = await child.exited;
+    assert.ok(result.code !== null || result.signal !== null);
+  });
+});
