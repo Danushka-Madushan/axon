@@ -10,6 +10,29 @@
   --mono: var(--vscode-editor-font-family, monospace);
 }
 
+button.alert {
+  gap: 10px;
+  border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
+  border-left: 3px solid var(--warn);
+  color: var(--vscode-foreground);
+  text-align: left;
+  white-space: normal;
+}
+
+button.alert::before {
+  content: '●';
+  color: var(--warn);
+  flex: none;
+}
+
+.notice-action {
+  min-height: 26px;
+  padding: 0 9px;
+  color: var(--vscode-button-foreground);
+  background: var(--accent);
+  white-space: nowrap;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -215,13 +238,29 @@ button.tab.active {
 }
 
 .workspace {
-  margin: 4px 0 12px;
+  margin: 0;
   color: var(--dim);
   font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--mono);
+}
+
+.workspace-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 8px 0 12px;
+  color: var(--dim);
+  font-size: 12px;
+}
+
+.workspace-row strong {
+  min-width: 0;
+  text-align: right;
+  font-weight: 600;
 }
 
 /* Remote endpoint: the one thing people come here to copy */
@@ -395,7 +434,30 @@ input[type="checkbox"]:checked::after {
 }
 
 summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
   cursor: pointer;
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+summary::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-right: 1.5px solid var(--dim);
+  border-bottom: 1.5px solid var(--dim);
+  transform: rotate(-45deg);
+  transition: transform .12s;
+}
+
+details[open] summary::before {
+  transform: rotate(45deg);
 }
 
 details[open] summary {
@@ -464,27 +526,47 @@ details[open] summary {
 
 /* Toast */
 .notice {
-  display: none;
   position: fixed;
   right: 12px;
   bottom: 12px;
   left: 12px;
   z-index: 3;
-  padding: 9px 12px;
-  border: 1px solid var(--line);
+  display: none;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 11px 12px;
+  border: 1px solid color-mix(in srgb, var(--warn) 32%, var(--line));
   border-radius: 8px;
-  background: var(--vscode-notifications-background, var(--vscode-editor-background));
+  color: var(--vscode-foreground);
+  background: color-mix(in srgb, var(--warn) 9%, var(--vscode-notifications-background, var(--vscode-editor-background)));
   box-shadow: 0 4px 16px var(--vscode-widget-shadow, transparent);
   overflow-wrap: anywhere;
 }
 
+.notice > span {
+  min-width: 0;
+  line-height: 1.45;
+}
+
 .notice.visible {
-  display: block;
+  display: grid;
 }
 
 .notice.error {
-  color: var(--bad);
-  border-color: var(--bad);
+  color: var(--vscode-foreground);
+  border-color: color-mix(in srgb, var(--warn) 42%, var(--line));
+}
+
+@media (max-width: 360px) {
+  .notice {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+
+  .notice-action {
+    justify-self: end;
+  }
 }
 
 @media (max-width: 250px) {
