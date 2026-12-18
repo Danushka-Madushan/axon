@@ -60,6 +60,10 @@ function logExtension(level: 'info' | 'warn' | 'error', message: string): void {
   emitRuntimeLog(runtimeLogger, { level, source: 'extension', message });
 }
 
+function revealMcpIoOutput(): void {
+  outputChannel?.show(true);
+}
+
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : 'Unknown error.';
 }
@@ -205,6 +209,7 @@ async function startMcpIo(context: vscode.ExtensionContext): Promise<void> {
         logExtension('info', `Public MCP endpoint: ${config.publicUrl.replace(/\/$/, '')}/mcp`);
         logExtension('info', `Tunnel target: http://127.0.0.1:${config.port} (configure the HTTPS tunnel separately).`);
       }
+      revealMcpIoOutput();
     } catch (error) {
       logExtension('error', `Server startup failed: ${errorText(error)}`);
       approvalProvider?.close();

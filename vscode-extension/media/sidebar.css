@@ -122,6 +122,10 @@ button.wide,
   min-height: 36px;
 }
 
+#restart-button {
+  margin-top: 8px;
+}
+
 button.copied,
 button.copied:hover:not(:disabled) {
   color: var(--ok);
