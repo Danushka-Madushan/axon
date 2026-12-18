@@ -157,6 +157,20 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
           await this.actions.saveTunnelSettings(message.tunnelSettings);
           this.sendNotice('Tunnel settings saved. Restart MCP-IO to apply provider changes.');
           break;
+        case 'saveConnection':
+          if (!isSidebarSettings(message.settings) || !isTunnelSettings(message.tunnelSettings)) {
+            this.sendError('The connection settings were invalid. Review the values and try again.');
+            return;
+          }
+          {
+            const state = this.actions.getState();
+            const serverRunning = state.server.status !== 'stopped';
+            await this.actions.saveTunnelSettings(message.tunnelSettings);
+            await this.actions.saveSettings(message.settings);
+            const restart = serverRunning ? ' Restart MCP-IO to apply changes.' : '';
+            this.sendNotice(`Connection saved.${restart}`);
+          }
+          break;
         case 'requestTunnelCredential':
           if (message.provider !== 'ngrok' && message.provider !== 'cloudflare') {
             this.sendError('Select a supported tunnel provider first.');
@@ -286,21 +300,28 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
   </section>
 
   <section class="page" id="page-connections" role="tabpanel" aria-labelledby="tab-connections" data-page="connections" hidden>
-    <h2 class="page-title">Tunnel provider</h2>
-    <article class="card">
-      <div class="field">
-        <label for="tunnel-provider">Provider</label>
-        <select id="tunnel-provider">
-          <option value="external">External / Manual</option>
-          <option value="ngrok">ngrok</option>
-          <option value="cloudflare">Cloudflare Tunnel</option>
-        </select>
-        <span class="field-hint">MCP-IO manages only the provider process it starts.</span>
+    <div class="page-head">
+      <h2 class="page-title">Connection</h2>
+      <span id="tunnel-state" class="badge muted">Not configured</span>
+    </div>
+
+    <div class="segmented" role="radiogroup" aria-label="Tunnel provider">
+      <button class="segment active" type="button" role="radio" aria-checked="true" data-provider-choice="external">Manual</button>
+      <button class="segment" type="button" role="radio" aria-checked="false" data-provider-choice="ngrok">ngrok</button>
+      <button class="segment" type="button" role="radio" aria-checked="false" data-provider-choice="cloudflare">cloudflared</button>
+    </div>
+    <select id="tunnel-provider" class="sr-only" aria-hidden="true" tabindex="-1">
+      <option value="external">External / Manual</option>
+      <option value="ngrok">ngrok</option>
+      <option value="cloudflare">Cloudflare Tunnel</option>
+    </select>
+
+    <article class="card status-card">
+      <div class="status-meta">
+        <div id="tunnel-cli-status" class="status-line">Checking provider CLI…</div>
+        <div id="tunnel-last-connected" class="field-hint" hidden></div>
+        <button id="tunnel-install-guide" class="text-button inline-link" type="button" data-action="openTunnelInstallGuide" hidden>Install guide</button>
       </div>
-      <div class="card-head"><span class="card-label">Tunnel status</span><strong id="tunnel-state">Not configured</strong></div>
-      <div id="tunnel-last-connected" class="field-hint"></div>
-      <div id="tunnel-cli-status" class="field-hint">Checking provider CLI…</div>
-      <button id="tunnel-install-guide" class="text-button" type="button" data-action="openTunnelInstallGuide" hidden>Open official installation guide</button>
       <div class="actions">
         <button id="check-tunnel-cli" class="secondary" type="button" data-action="checkTunnelCli">Check CLI</button>
         <button id="check-tunnel-configuration" class="secondary" type="button" data-action="checkTunnelConfiguration">Check setup</button>
@@ -313,89 +334,99 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
       <div id="tunnel-error" class="inline-warning" hidden></div>
     </article>
 
-    <form id="connection-form" class="card form-card">
-      <div id="external-url-field" class="field">
-        <label for="connection-public-url">Public HTTPS URL</label>
-        <input id="connection-public-url" class="connection-value" type="url" inputmode="url" placeholder="https://mcp.example.com" spellcheck="false" autocomplete="url">
-        <span class="field-hint">External / Manual only. Enter the origin, without a path.</span>
+    <article id="ngrok-credential-card" class="card credential-card" hidden>
+      <div class="card-head">
+        <span class="card-label">ngrok Authtoken</span>
+        <span id="ngrok-credential-badge" class="badge muted">Not saved</span>
       </div>
-      <div class="field port-field">
-        <label for="connection-port">Local port</label>
-        <input id="connection-port" class="connection-value" type="number" min="1" max="65535" step="1" required>
-      </div>
-      <button class="primary save-button" type="submit">Save connection</button>
-    </form>
-
-    <form id="tunnel-settings-form" class="card form-card">
-      <div id="ngrok-fields" hidden>
-        <div class="field">
-          <label for="ngrok-executable">ngrok executable path (optional)</label>
-          <input id="ngrok-executable" type="text" spellcheck="false" placeholder="Detected from PATH">
-        </div>
-        <div class="field">
-          <label for="ngrok-domain">Reserved domain (optional)</label>
-          <input id="ngrok-domain" type="url" inputmode="url" spellcheck="false" placeholder="https://your-domain.ngrok.app">
-          <span class="field-hint">Leave blank to use the stable Dev Domain assigned to your ngrok account.</span>
-        </div>
-      </div>
-      <div id="cloudflare-fields" hidden>
-        <div class="field">
-          <label for="cloudflare-executable">cloudflared executable path (optional)</label>
-          <input id="cloudflare-executable" type="text" spellcheck="false" placeholder="Detected from PATH">
-        </div>
-        <div class="field">
-          <label for="cloudflare-account">Cloudflare Account ID</label>
-          <input id="cloudflare-account" type="text" spellcheck="false" autocomplete="off">
-        </div>
-        <div class="field">
-          <label for="cloudflare-zone">Cloudflare Zone ID</label>
-          <input id="cloudflare-zone" type="text" spellcheck="false" autocomplete="off">
-        </div>
-        <div class="field">
-          <label for="cloudflare-hostname">Public hostname</label>
-          <input id="cloudflare-hostname" type="text" spellcheck="false" placeholder="mcp.example.com">
-        </div>
-        <div class="field">
-          <label for="cloudflare-tunnel-name">Dedicated tunnel name</label>
-          <input id="cloudflare-tunnel-name" type="text" spellcheck="false" value="mcp-io">
-          <span id="cloudflare-tunnel-id" class="field-hint">Tunnel ID will be created during provisioning.</span>
-        </div>
-        <span class="field-hint">MCP-IO creates a remotely-managed tunnel and preserves it when you stop the server.</span>
-      </div>
-      <button class="primary save-button" type="submit">Save provider settings</button>
-    </form>
-
-    <article id="ngrok-credential-card" class="card" hidden>
-      <div class="field">
-        <strong>ngrok Authtoken</strong>
-        <span id="ngrok-credential-status" class="field-hint">Not saved</span>
-      </div>
+      <span id="ngrok-credential-status" class="field-hint">No Authtoken saved.</span>
       <div class="actions">
-        <button class="primary" type="button" data-action="saveNgrokCredential">Save / Replace token</button>
+        <button class="primary" type="button" data-action="saveNgrokCredential">Save / Replace</button>
         <button class="danger" type="button" data-action="removeNgrokCredential">Remove</button>
       </div>
     </article>
 
-    <article id="cloudflare-credential-card" class="card" hidden>
-      <div class="field">
-        <strong>Cloudflare API token</strong>
-        <span id="cloudflare-credential-status" class="field-hint">Not saved</span>
-        <span id="cloudflare-connector-status" class="field-hint">Connector token is created automatically during provisioning.</span>
-        <span class="field-hint">Required permissions: Cloudflare Tunnel Write, DNS Read and DNS Write. Scope DNS access to the selected zone.</span>
+    <article id="cloudflare-credential-card" class="card credential-card" hidden>
+      <div class="card-head">
+        <span class="card-label">Cloudflare API token</span>
+        <span id="cloudflare-credential-badge" class="badge muted">Not saved</span>
       </div>
+      <span id="cloudflare-credential-status" class="field-hint">No API token saved.</span>
+      <span id="cloudflare-connector-status" class="field-hint">Connector token is created automatically during provisioning.</span>
+      <span class="field-hint">Requires Tunnel Write, DNS Read, and DNS Write (scoped to the zone).</span>
       <div class="actions">
-        <button class="primary" type="button" data-action="saveCloudflareCredential">Save / Replace token</button>
+        <button class="primary" type="button" data-action="saveCloudflareCredential">Save / Replace</button>
         <button class="danger" type="button" data-action="removeCloudflareCredential">Remove</button>
       </div>
     </article>
 
+    <form id="connection-form" class="card form-card">
+      <div id="external-url-field" class="field">
+        <label for="connection-public-url">Public HTTPS URL</label>
+        <input id="connection-public-url" class="connection-value" type="url" inputmode="url" placeholder="https://mcp.example.com" spellcheck="false" autocomplete="url">
+        <span class="field-hint">Origin only, without a path (for example, <code>https://mcp.example.com</code>).</span>
+      </div>
+
+      <div id="ngrok-fields" hidden>
+        <div class="field">
+          <label for="ngrok-domain">Reserved domain <span class="optional-tag">optional</span></label>
+          <input id="ngrok-domain" class="connection-value" type="url" inputmode="url" spellcheck="false" placeholder="https://your-domain.ngrok.app">
+          <span class="field-hint">Leave blank to use your ngrok account's Dev Domain.</span>
+        </div>
+        <details class="inline-advanced">
+          <summary><span><strong>Advanced</strong><small>Custom executable path</small></span></summary>
+          <div class="field">
+            <label for="ngrok-executable">ngrok executable path</label>
+            <input id="ngrok-executable" class="connection-value" type="text" spellcheck="false" placeholder="Detected from PATH">
+          </div>
+        </details>
+      </div>
+
+      <div id="cloudflare-fields" hidden>
+        <div class="field">
+          <label for="cloudflare-hostname">Public hostname</label>
+          <input id="cloudflare-hostname" class="connection-value" type="text" spellcheck="false" placeholder="mcp.example.com">
+        </div>
+        <div class="field-grid">
+          <div class="field">
+            <label for="cloudflare-account">Account ID</label>
+            <input id="cloudflare-account" class="connection-value" type="text" spellcheck="false" autocomplete="off" placeholder="Cloudflare Account ID">
+          </div>
+          <div class="field">
+            <label for="cloudflare-zone">Zone ID</label>
+            <input id="cloudflare-zone" class="connection-value" type="text" spellcheck="false" autocomplete="off" placeholder="Cloudflare Zone ID">
+          </div>
+        </div>
+        <div class="field">
+          <label for="cloudflare-tunnel-name">Dedicated tunnel name</label>
+          <input id="cloudflare-tunnel-name" class="connection-value" type="text" spellcheck="false" value="mcp-io" placeholder="mcp-io">
+          <span id="cloudflare-tunnel-id" class="field-hint">Tunnel ID will be created during provisioning.</span>
+        </div>
+        <details class="inline-advanced">
+          <summary><span><strong>Advanced</strong><small>Custom executable path</small></span></summary>
+          <div class="field">
+            <label for="cloudflare-executable">cloudflared executable path</label>
+            <input id="cloudflare-executable" class="connection-value" type="text" spellcheck="false" placeholder="Detected from PATH">
+          </div>
+        </details>
+        <span class="field-hint">MCP-IO creates a remotely-managed tunnel and keeps it when you stop the server.</span>
+      </div>
+
+      <div class="field port-field">
+        <label for="connection-port">Local port</label>
+        <input id="connection-port" class="connection-value" type="number" min="1" max="65535" step="1" required>
+      </div>
+
+      <button id="save-connection-button" class="primary save-button" type="submit">Save connection</button>
+    </form>
+
     <div id="connection-restart-notice" class="inline-warning" hidden>Restart MCP-IO to apply saved provider changes.</div>
-    <article class="card">
+    <article class="card compact-card">
       <div class="card-head"><span class="card-label">Local tunnel target</span><button class="text-button" type="button" data-action="copyTarget">Copy</button></div>
       <div id="tunnel-target" class="endpoint">http://127.0.0.1:3000</div>
-      <span class="field-hint">The selected provider forwards to this loopback address.</span>
+      <span class="field-hint">Traffic forwards to this loopback address.</span>
     </article>
-    <p class="page-footnote">Changing a public hostname changes the OAuth issuer. Restart MCP-IO and reconnect your MCP client after changing providers or domains.</p>
+    <p class="page-footnote">Changing providers or hostnames updates the OAuth issuer. Restart MCP-IO and reconnect your client afterward.</p>
   </section>
 
   <section class="page" id="page-approvals" role="tabpanel" aria-labelledby="tab-approvals" data-page="approvals" hidden>

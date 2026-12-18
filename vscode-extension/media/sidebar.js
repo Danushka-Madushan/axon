@@ -58,6 +58,68 @@
     node.classList.toggle('muted', !hasValue);
   }
 
+  function providerLabel(provider) {
+    if (provider === 'ngrok') return 'ngrok';
+    if (provider === 'cloudflare') return 'cloudflared';
+    return 'Manual';
+  }
+
+  function hasProviderConfig(server, settings, tunnel) {
+    const provider = tunnel.settings.provider;
+    if (provider === 'ngrok') {
+      return Boolean(
+        tunnel.credentials.ngrok
+        || (tunnel.settings.ngrok.reservedDomain && tunnel.settings.ngrok.reservedDomain.trim())
+        || (tunnel.settings.ngrok.executablePath && tunnel.settings.ngrok.executablePath.trim())
+        || server.publicEndpoint,
+      );
+    }
+    if (provider === 'cloudflare') {
+      return Boolean(
+        tunnel.credentials.cloudflareApi
+        || tunnel.credentials.cloudflareTunnel
+        || (tunnel.settings.cloudflare.accountId && tunnel.settings.cloudflare.accountId.trim())
+        || (tunnel.settings.cloudflare.zoneId && tunnel.settings.cloudflare.zoneId.trim())
+        || (tunnel.settings.cloudflare.hostname && tunnel.settings.cloudflare.hostname.trim())
+        || (tunnel.settings.cloudflare.tunnelId && tunnel.settings.cloudflare.tunnelId.trim())
+        || server.publicEndpoint,
+      );
+    }
+    return Boolean((settings.publicUrl && settings.publicUrl.trim()) || server.publicEndpoint);
+  }
+
+  function setBadge(id, text, tone) {
+    const node = byId(id);
+    if (!node) return;
+    node.textContent = text;
+    node.className = 'badge ' + (tone || 'muted');
+  }
+
+  function syncProviderSegments(provider) {
+    document.querySelectorAll('[data-provider-choice]').forEach((node) => {
+      const active = node.dataset.providerChoice === provider;
+      node.classList.toggle('active', active);
+      node.setAttribute('aria-checked', String(active));
+    });
+  }
+
+  function applyProviderVisibility(provider) {
+    byId('ngrok-fields').hidden = provider !== 'ngrok';
+    byId('cloudflare-fields').hidden = provider !== 'cloudflare';
+    byId('external-url-field').hidden = provider !== 'external';
+    byId('ngrok-credential-card').hidden = provider !== 'ngrok';
+    byId('cloudflare-credential-card').hidden = provider !== 'cloudflare';
+    byId('check-tunnel-cli').hidden = provider === 'external';
+    syncProviderSegments(provider);
+  }
+
+  function tunnelStateTone(state) {
+    if (state === 'connected') return 'ok';
+    if (state === 'starting' || state === 'stopping') return 'warn';
+    if (state === 'error' || state === 'failed') return 'bad';
+    return 'muted';
+  }
+
   function makeButton(label, action, id, isDanger) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -139,11 +201,13 @@
     const status = byId('server-status');
     status.textContent = { running: 'Server running', starting: 'Starting server…', stopped: 'Server stopped' }[server.status];
     status.className = 'status-pill ' + server.status;
-    byId('tunnel-overview-status').textContent = running && tunnel.snapshot.provider !== tunnel.settings.provider
-      ? 'Active ' + tunnel.snapshot.provider + ' · selected ' + tunnel.settings.provider + ' (restart required)'
-      : tunnel.settings.provider === 'external'
-        ? 'External / Manual · ' + tunnel.snapshot.state.replace(/-/g, ' ')
-        : tunnel.settings.provider + ' · ' + tunnel.snapshot.state.replace(/-/g, ' ');
+    const overviewTunnel = byId('tunnel-overview-status');
+    const configured = hasProviderConfig(server, settings, tunnel);
+    const activeProviderName = providerLabel(running ? tunnel.snapshot.provider : tunnel.settings.provider);
+    overviewTunnel.textContent = configured ? activeProviderName : 'Not configured';
+    overviewTunnel.title = running && tunnel.snapshot.provider !== tunnel.settings.provider
+      ? 'Active ' + providerLabel(tunnel.snapshot.provider) + ' · selected ' + providerLabel(tunnel.settings.provider) + ' (restart required)'
+      : '';
     const folder = server.workspace ? server.workspace.split(/[\\/]/).filter(Boolean).pop() : '';
     setEndpoint('workspace', folder, 'No workspace selected');
     byId('workspace').title = server.workspace || '';
@@ -181,17 +245,20 @@
     const activeProvider = running ? tunnel.snapshot.provider : tunnel.settings.provider;
     byId('start-button').textContent = tunnel.settings.provider === 'external' ? 'Start server' : 'Start server + tunnel';
     byId('stop-button').textContent = activeProvider === 'external' ? 'Stop server' : 'Stop server + tunnel';
-    byId('tunnel-state').textContent = tunnel.snapshot.state.replaceAll('-', ' ');
-    byId('tunnel-last-connected').textContent = tunnel.snapshot.lastConnectedAt
+    const stateLabel = tunnel.snapshot.state.replaceAll('-', ' ');
+    setBadge('tunnel-state', stateLabel.charAt(0).toUpperCase() + stateLabel.slice(1), tunnelStateTone(tunnel.snapshot.state));
+    const lastConnectedNode = byId('tunnel-last-connected');
+    lastConnectedNode.hidden = !tunnel.snapshot.lastConnectedAt;
+    lastConnectedNode.textContent = tunnel.snapshot.lastConnectedAt
       ? 'Last connected · ' + new Date(tunnel.snapshot.lastConnectedAt).toLocaleString()
       : '';
     byId('tunnel-cli-status').textContent = tunnel.settings.provider === 'external'
-      ? 'No tunnel process is managed in External / Manual mode.'
+      ? 'Manual mode - no tunnel process managed.'
       : tunnel.cli.installed === null
         ? 'Provider CLI has not been checked yet.'
       : tunnel.cli.installed
         ? 'CLI ready · ' + (tunnel.cli.version || tunnel.cli.executablePath || 'version unknown')
-        : 'CLI not found. Install it on the VS Code extension host.';
+        : 'CLI not found on the extension host.';
     byId('tunnel-install-guide').hidden = !tunnel.cli.installGuideUrl;
     byId('check-tunnel-cli').hidden = tunnel.settings.provider === 'external';
     byId('check-tunnel-cli').disabled = tunnelSettingsDirty;
@@ -213,17 +280,17 @@
     byId('restart-tunnel-button').disabled = tunnelBusy || tunnelSettingsDirty || connectionDirty || settingsDirty;
     byId('stop-button').disabled = tunnelBusy;
     byId('restart-button').disabled = tunnelBusy || connectionDirty || tunnelSettingsDirty || settingsDirty;
+    setBadge('ngrok-credential-badge', tunnel.credentials.ngrok ? 'Saved' : 'Not saved', tunnel.credentials.ngrok ? 'ok' : 'muted');
     byId('ngrok-credential-status').textContent = tunnel.credentials.ngrok ? 'Authtoken saved securely in VS Code.' : 'No Authtoken saved.';
+    setBadge('cloudflare-credential-badge', tunnel.credentials.cloudflareApi ? 'Saved' : 'Not saved', tunnel.credentials.cloudflareApi ? 'ok' : 'muted');
     byId('cloudflare-credential-status').textContent = tunnel.credentials.cloudflareApi ? 'API token saved securely in VS Code.' : 'No API token saved.';
     byId('cloudflare-connector-status').textContent = tunnel.credentials.cloudflareTunnel ? 'Connector token saved securely in VS Code.' : 'Connector token is created automatically during provisioning.';
     byId('cloudflare-tunnel-id').textContent = tunnel.settings.cloudflare.tunnelId
       ? 'Tunnel ID · ' + tunnel.settings.cloudflare.tunnelId
       : 'Tunnel ID will be created during provisioning.';
-    byId('ngrok-credential-card').hidden = tunnel.settings.provider !== 'ngrok';
-    byId('cloudflare-credential-card').hidden = tunnel.settings.provider !== 'cloudflare';
-    byId('ngrok-fields').hidden = tunnel.settings.provider !== 'ngrok';
-    byId('cloudflare-fields').hidden = tunnel.settings.provider !== 'cloudflare';
-    byId('external-url-field').hidden = tunnel.settings.provider !== 'external';
+    if (!tunnelSettingsDirty) {
+      applyProviderVisibility(tunnel.settings.provider);
+    }
 
     const pending = (state.approvals || []).length;
     byId('approval-banner').hidden = pending === 0;
@@ -303,21 +370,45 @@
     }
   });
 
+  function selectProvider(provider) {
+    if (!['external', 'ngrok', 'cloudflare'].includes(provider)) return;
+    byId('tunnel-provider').value = provider;
+    tunnelSettingsDirty = true;
+    applyProviderVisibility(provider);
+    byId('check-tunnel-cli').disabled = true;
+    byId('check-tunnel-configuration').disabled = true;
+    byId('tunnel-install-guide').disabled = true;
+    byId('start-tunnel-button').disabled = true;
+  }
+
+  document.querySelectorAll('[data-provider-choice]').forEach((node) => {
+    node.addEventListener('click', () => selectProvider(node.dataset.providerChoice));
+    node.addEventListener('keydown', (event) => {
+      const choices = Array.from(document.querySelectorAll('[data-provider-choice]'));
+      const current = choices.indexOf(node);
+      let next = current;
+      if (event.key === 'ArrowRight') next = (current + 1) % choices.length;
+      else if (event.key === 'ArrowLeft') next = (current - 1 + choices.length) % choices.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = choices.length - 1;
+      else return;
+      event.preventDefault();
+      const target = choices[next];
+      if (target) {
+        selectProvider(target.dataset.providerChoice);
+        target.focus();
+      }
+    });
+  });
+
   byId('connection-form').addEventListener('submit', (event) => {
     event.preventDefault();
-    if (!latestSettings) return;
-    send('saveSettings', {
+    if (!latestSettings || !latestTunnelSettings) return;
+    send('saveConnection', {
       settings: Object.assign({}, latestSettings, {
         port: Number(byId('connection-port').value),
         publicUrl: byId('connection-public-url').value.trim(),
       }),
-    });
-  });
-
-  byId('tunnel-settings-form').addEventListener('submit', (event) => {
-    event.preventDefault();
-    if (!latestTunnelSettings) return;
-    send('saveTunnelSettings', {
       tunnelSettings: {
         provider: byId('tunnel-provider').value,
         ngrok: {
@@ -350,18 +441,16 @@
     });
   });
 
-  byId('connection-form').addEventListener('input', () => { connectionDirty = true; });
-  byId('connection-form').addEventListener('change', () => { connectionDirty = true; });
-  byId('tunnel-settings-form').addEventListener('input', () => { tunnelSettingsDirty = true; });
-  byId('tunnel-settings-form').addEventListener('change', () => { tunnelSettingsDirty = true; });
-  byId('tunnel-provider').addEventListener('change', () => {
+  byId('connection-form').addEventListener('input', () => {
+    connectionDirty = true;
     tunnelSettingsDirty = true;
-    const provider = byId('tunnel-provider').value;
-    byId('ngrok-fields').hidden = provider !== 'ngrok';
-    byId('cloudflare-fields').hidden = provider !== 'cloudflare';
-    byId('external-url-field').hidden = provider !== 'external';
-    byId('ngrok-credential-card').hidden = provider !== 'ngrok';
-    byId('cloudflare-credential-card').hidden = provider !== 'cloudflare';
+  });
+  byId('connection-form').addEventListener('change', () => {
+    connectionDirty = true;
+    tunnelSettingsDirty = true;
+  });
+  byId('tunnel-provider').addEventListener('change', () => {
+    selectProvider(byId('tunnel-provider').value);
   });
   byId('settings-form').addEventListener('input', () => { settingsDirty = true; });
   byId('settings-form').addEventListener('change', () => { settingsDirty = true; });
@@ -398,7 +487,10 @@
     else if (message.type === 'error') showNotice(message.message, true, message.action);
     else if (message.type === 'notice') {
       if (String(message.message).includes('copied')) flashCopied();
-      if (String(message.message).startsWith('Connection saved.')) connectionDirty = false;
+      if (String(message.message).startsWith('Connection saved.')) {
+        connectionDirty = false;
+        tunnelSettingsDirty = false;
+      }
       if (String(message.message).startsWith('Tunnel settings saved.')) tunnelSettingsDirty = false;
       if (String(message.message).startsWith('Settings saved.')) settingsDirty = false;
       showNotice(message.message, false);
