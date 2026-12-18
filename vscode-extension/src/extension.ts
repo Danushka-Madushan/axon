@@ -242,6 +242,14 @@ async function createTunnelManager(
     external: { publicOrigin: externalPublicOrigin },
     localPort: port,
     logger: (level, message) => logExtension(level, message),
+    publicHealthCheck: async (origin) => {
+      try {
+        await waitForPublicOrigin(origin, { timeoutMs: 1_500, retryIntervalMs: 100, requestTimeoutMs: 1_000 });
+        return true;
+      } catch {
+        return false;
+      }
+    },
   });
 }
 

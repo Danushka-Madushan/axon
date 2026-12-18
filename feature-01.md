@@ -4,7 +4,7 @@
 **Roadmap item:** 1 — Manage ngrok and Cloudflare Tunnel from the sidebar  
 **Target implementation branch:** `feature/tunnel-provider-management`  
 **Starting branch:** `main`  
-**Status:** Provider modules complete; Phase 4 sidebar and startup integration in progress
+**Status:** Phase 4 sidebar/startup integration implemented; Phase 5 hardening and acceptance in progress
 **Scope:** This document is the implementation source of truth for Feature 01. Keep it updated when implementation decisions change.
 
 ---
@@ -286,7 +286,7 @@ Use separate server and tunnel status indicators. A running MCP-IO server does n
 - [x] Apply public-origin or port changes through a coordinated MCP-IO restart so OAuth metadata cannot drift from the active tunnel.
 - [ ] Complete real-account smoke tests, extension-host reload checks and final README/troubleshooting documentation.
 
-**Phase 4 progress:** Backend orchestration and sidebar controls are implemented and compile. Automated checks currently pass (154 tests, 0 failures); real ngrok/Cloudflare accounts and interactive VS Code host testing are still required before acceptance.
+**Phase 4 progress:** Backend orchestration and sidebar controls are implemented and compile. Automated checks currently pass (164 tests, 0 failures); real ngrok/Cloudflare accounts and interactive VS Code host testing are still required before acceptance.
 
 ## 6. Credential and process security
 
@@ -417,12 +417,12 @@ The manager should own rollback and overall state transitions.
 - [x] Launch the CLI with an argument array, `shell: false`, a dedicated non-secret config file and a loopback-only Agent API.
 - [x] Discover the active HTTPS endpoint through the modern loopback `/api/endpoints` API.
 - [x] Verify local listener reachability and provider endpoint state; stop only the managed child process.
-- [ ] Wire the discovered public origin into MCP-IO startup before `createHttpApp()`.
+- [x] Wire the discovered public origin into MCP-IO startup before `createHttpApp()`.
 - [x] Add provider-level port reconciliation by restarting the managed endpoint and preserving the stable origin.
 - [x] Add mocked Agent API/process tests for provider preparation, authentication environment, endpoint selection and loopback enforcement.
 - [ ] Add the documented manual smoke test with a real ngrok account and verify a real stable Dev Domain.
 
-**Phase 2 progress:** Provider implementation and mocked tests are in place. Sidebar credential controls, startup orchestration, user-facing CLI installation guidance and real-account smoke testing remain outstanding; do not consider this phase complete until those are integrated and validated.
+**Phase 2 progress:** Provider implementation, sidebar credential entry, startup orchestration and user-facing CLI installation guidance are integrated. The remaining Phase 2 acceptance item is a real-account smoke test with an ngrok stable Dev Domain.
 
 ### Phase 3 — Cloudflare provisioning and connector
 
@@ -440,39 +440,41 @@ The manager should own rollback and overall state transitions.
 - [x] Reconcile local-origin changes by updating the remotely-managed ingress configuration.
 - [x] Add mocked API/process tests for provisioning, token handling, DNS ownership/conflicts, ingress conflicts, metrics health and rollback.
 - [x] Add shared cloudflared CLI detection/version support and the official installation-guide URL.
-- [ ] Wire missing-CLI guidance and Check again action into the sidebar.
+- [x] Wire missing-CLI guidance and Check again action into the sidebar.
 - [ ] Add a documented real-account smoke test using a dedicated test zone and scoped token.
 
-**Phase 3 progress:** The provider implementation and 13 mocked tests are in place. Provisioning persists the tunnel ID before later API operations so retry can reuse the saved tunnel; it intentionally preserves Cloudflare resources on failure/Stop rather than deleting remote resources automatically. Shared CLI detection and the official download URL are available. Sidebar credential forms, missing-CLI guidance UI and real-account smoke testing remain for the integration/acceptance phases.
+**Phase 3 progress:** The provider implementation and 13 mocked tests are in place. Provisioning persists the tunnel ID before later API operations so retry can reuse the saved tunnel; it intentionally preserves Cloudflare resources on failure/Stop rather than deleting remote resources automatically. Shared CLI detection and the official download URL are available. Sidebar credential entry and missing-CLI guidance are integrated. Real-account smoke testing remains for acceptance.
 
 **Exit condition:** A user with a Cloudflare-managed domain and appropriately scoped API token can provision and operate a dedicated MCP-IO tunnel from the sidebar without manually writing tunnel configuration or DNS records.
 
 ### Phase 4 — Sidebar integration and server orchestration
 
-- Add provider selector and dynamic provider-specific forms to Connections.
-- Add CLI detection, missing-CLI guidance and Check again.
-- Add secure credential entry and save/replace/remove UX.
-- Add Test configuration and provider lifecycle controls.
-- Add separate server and tunnel status.
-- Integrate provider prepare/start/stop/restart with MCP-IO's HTTP startup/shutdown.
-- Implement public URL handoff and coordinated restart when the origin changes.
-- Reconcile tunnel origin when the local MCP-IO port changes.
-- Ensure provider state refreshes in the Overview and Connections pages.
+- [x] Add provider selector and dynamic provider-specific forms to Connections.
+- [x] Add CLI detection, missing-CLI guidance and Check again.
+- [x] Add secure credential entry and save/replace/remove UX using the VS Code password input.
+- [x] Add Check setup and provider lifecycle controls.
+- [x] Add separate server and tunnel status.
+- [x] Integrate provider prepare/start/stop/restart with MCP-IO's HTTP startup/shutdown.
+- [x] Implement public URL handoff and coordinated restart when the origin changes.
+- [x] Apply local port changes through a coordinated server/tunnel restart.
+- [x] Ensure provider state refreshes in the Overview and Connections pages.
 
 **Exit condition:** Users can configure and operate both providers entirely from the sidebar, while the External / Manual workflow remains functional.
 
 ### Phase 5 — Hardening, documentation and acceptance
 
-- Test startup rollback at every failure boundary.
-- Test repeated start/stop/restart and unexpected process exit.
-- Test extension deactivation and verify no orphaned MCP-IO-managed processes.
-- Test port changes and public-origin changes.
-- Test secret redaction in UI, settings, logs, errors and diagnostics.
-- Test Windows, macOS and Linux behavior; document remote-host installation.
-- Run the complete repository checks and existing test suite.
-- Update the VS Code extension README with prerequisites, setup, permissions, troubleshooting and External / Manual behavior.
-- Update this feature document with actual implementation decisions and validation results.
-- Only mark Roadmap item 1 complete after all acceptance criteria pass.
+- [ ] Test startup rollback at every extension startup failure boundary.
+- [x] Test repeated provider prepare/start/stop cycles and unexpected child-process exit.
+- [ ] Test extension deactivation/reload in a live VS Code host and verify no orphaned MCP-IO-managed processes.
+- [ ] Test coordinated local-port and public-origin changes in a live extension host.
+- [x] Test process-output and provider-error secret redaction; verify webview messages carry no credential values.
+- [x] Test Windows, macOS and Linux CLI discovery; document remote-host installation.
+- [x] Run the complete repository checks and existing test suite.
+- [x] Update the VS Code extension README with prerequisites, setup, permissions, troubleshooting and External / Manual behavior.
+- [x] Update this feature document with actual implementation decisions and validation results.
+- [ ] Only mark Roadmap item 1 complete after all acceptance criteria pass.
+
+**Phase 5 progress:** Automated coverage now includes provider preparation rollback, repeated lifecycle cycles, unexpected child-process exit, ngrok endpoint-discovery timeout, provider and public-HTTPS health recovery, DNS conflict safety and simulated Windows/macOS/Linux CLI discovery. Live provider accounts and VS Code extension-host reload testing remain outstanding.
 
 ## 9. Test strategy
 

@@ -53,6 +53,31 @@ describe('ngrok provider', () => {
     }
   });
 
+  it('stops its managed process when endpoint discovery times out', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'mcp-io-ngrok-timeout-'));
+    let managed: ReturnType<typeof createManagedProcess> | undefined;
+    const provider = new NgrokProvider({
+      executablePath: process.execPath,
+      authtoken: 'test-ngrok-secret',
+      configPath: join(directory, 'ngrok.yml'),
+      fetcher: async () => new Response(JSON.stringify({ endpoints: [] }), { status: 200 }),
+      processFactory: options => {
+        managed = createManagedProcess({ executable: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], secrets: options.secrets });
+        return managed;
+      },
+      startupTimeoutMs: 20,
+    });
+    try {
+      await assert.rejects(provider.prepare('http://127.0.0.1:3000'), /Timed out waiting for ngrok/);
+      assert.ok(managed);
+      const exit = await managed.exited;
+      assert.ok(exit.code !== null || exit.signal !== null);
+    } finally {
+      await provider.stop();
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it('rejects an Agent API configured on a non-loopback interface', () => {
     assert.throws(() => new NgrokProvider({
       executablePath: process.execPath,

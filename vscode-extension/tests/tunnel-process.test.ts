@@ -11,6 +11,51 @@ describe('tunnel process and CLI foundation', () => {
     assert.match(result.version ?? '', /^v\d+/);
   });
 
+  it('discovers Windows executables from the extension-host PATH and applies the .exe suffix', async () => {
+    let checkedPath = '';
+    const result = await detectCli({
+      executable: 'cloudflared',
+      platform: 'win32',
+      env: { PATH: 'C:\\Tools;C:\\Other', USERPROFILE: 'C:\\Users\\dev' },
+      versionArgs: ['--version'],
+      accessPath: async path => { checkedPath = path; },
+      executeVersion: async (path, args) => {
+        assert.equal(path, 'C:\\Tools\\cloudflared.exe');
+        assert.deepEqual(args, ['--version']);
+        return { stdout: 'cloudflared version 2026.1.0', stderr: '' };
+      },
+    });
+    assert.equal(checkedPath, 'C:\\Tools\\cloudflared.exe');
+    assert.equal(result.installed, true);
+    assert.equal(result.version?.includes('2026.1.0'), true);
+  });
+
+  it('checks common macOS installation locations when PATH does not include Homebrew', async () => {
+    let checkedPath = '';
+    const result = await detectCli({
+      executable: 'ngrok',
+      platform: 'darwin',
+      env: { PATH: '', HOME: '/Users/dev' },
+      accessPath: async path => { checkedPath = path; },
+      executeVersion: async () => ({ stdout: 'ngrok version 3.20.0', stderr: '' }),
+    });
+    assert.equal(checkedPath, '/opt/homebrew/bin/ngrok');
+    assert.equal(result.installed, true);
+  });
+
+  it('uses Linux PATH entries from the extension host environment', async () => {
+    let checkedPath = '';
+    const result = await detectCli({
+      executable: 'ngrok',
+      platform: 'linux',
+      env: { PATH: '/opt/tools:/usr/bin', HOME: '/home/dev' },
+      accessPath: async path => { checkedPath = path; },
+      executeVersion: async () => ({ stdout: 'ngrok version 3.20.0', stderr: '' }),
+    });
+    assert.equal(checkedPath, '/opt/tools/ngrok');
+    assert.equal(result.installed, true);
+  });
+
   it('provides official cloudflared installation guidance and detects its CLI version', async () => {
     const result = await detectCloudflaredCli({ customPath: process.execPath });
     assert.equal(result.installed, true);
@@ -37,6 +82,18 @@ describe('tunnel process and CLI foundation', () => {
     assert.equal(child.output().includes(secret), false);
     assert.equal(logged.join('').includes(secret), false);
     assert.match(child.output(), /prefix-\[REDACTED\]-suffix/);
+  });
+
+  it('reports unexpected child-process exits and keeps stop idempotent', async () => {
+    const child = createManagedProcess({
+      executable: process.execPath,
+      args: ['-e', "process.stdout.write('ready'); setTimeout(() => process.exit(17), 20)"],
+    });
+    const result = await child.exited;
+    assert.equal(result.code, 17);
+    assert.match(child.output(), /ready/);
+    await child.stop();
+    await child.stop();
   });
 
   it('bounds captured output and stops only its owned process', async () => {

@@ -191,7 +191,7 @@ export class CloudflareTunnelProvider implements TunnelProvider {
     }
     await this.put(path, {
       config: {
-        ...(current.config ?? {}),
+        ...current.config,
         ingress: [
           { hostname: this.hostname, service: localOrigin },
           { service: 'http_status:404' },

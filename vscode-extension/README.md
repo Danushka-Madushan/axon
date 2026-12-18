@@ -1,95 +1,130 @@
-# MCP-IO for VS Code
+# MCP-IO for Visual Studio Code
 
-MCP-IO for VS Code runs the MCP-IO server inside the VS Code extension host and adds editor and language-service tools. It includes a sidebar Control Center for managing the server without using a terminal.
+MCP-IO runs the MCP server from your VS Code workspace and provides a sidebar for server, approval, workspace and remote-access controls.
 
-> **Preview:** The extension is not currently published in the Visual Studio Marketplace. The instructions below run it from this repository in an Extension Development Host.
+The Connections view supports three remote-access modes:
 
-## What the Control Center does
+- **External / Manual** — use an HTTPS origin and tunnel that you manage yourself.
+- **ngrok** — MCP-IO starts and monitors its own ngrok process and discovers the public endpoint from the local Agent API.
+- **Cloudflare Tunnel** — MCP-IO provisions a dedicated remotely-managed tunnel, configures its ingress and DNS record, and starts `cloudflared`.
 
-Open the MCP-IO icon in the Activity Bar to access these sections:
+Tunnel configuration, credentials and lifecycle actions are available through the VS Code UI. Once the provider CLI is installed on the extension host, no terminal commands or YAML editing are required for normal setup; CLI installation itself follows the provider's official OS-specific instructions.
 
-- **Overview:** See the server state and selected workspace, and start or stop the server.
-- **Connections:** Configure the public HTTPS URL and local port, then copy the MCP endpoint and tunnel target.
-- **Approvals:** Review individual pending operations and approve or deny them. Dismissing the view does not approve a request.
-- **Settings:** Control read-only mode, command execution and the advanced command policy.
+## Requirements
 
-## Run the extension from source
+- Visual Studio Code 1.125.0 or later.
+- Node.js 20.19 or later for building the extension from source.
+- A public HTTPS origin for remote MCP clients. Managed providers can supply this origin automatically.
+- For ngrok or Cloudflare Tunnel, install the corresponding CLI on the **VS Code extension host**.
 
-Requirements: Node.js 20 or newer, npm and VS Code `1.125.0` or newer.
+In Remote SSH, WSL or a Dev Container, the extension host may run on a different operating system from the desktop UI. Install the tunnel CLI on the host running this extension, not merely on the computer displaying VS Code. The optional executable-path fields refer to paths on that extension host.
 
-Clone the repository and build both packages from the repository root:
+## Build and run from source
 
-```powershell
-git clone https://github.com/Danushka-Madushan/mcp-io.git
-Set-Location mcp-io
+From the repository root:
+
+```bash
 npm install
-npm install --prefix vscode-extension
-npm run check
 npm run build:vscode
 ```
 
-Open the `vscode-extension` folder in VS Code and press **F5**. This starts an Extension Development Host with MCP-IO loaded. Open a project folder in that new window, then select the MCP-IO icon in the Activity Bar.
+Open the repository in VS Code and press **F5** to launch the Extension Development Host.
 
-## Connect a remote MCP client
+The extension's output is available from **View → Output → MCP-IO**. Provider startup, health checks, shutdown and actionable errors are logged there. Provider credentials are redacted from managed-process output.
 
-1. Open your project folder in the Extension Development Host.
-2. Open **Connections** and enter a stable public HTTPS origin, such as `https://mcp.example.com`. Enter the origin only, without `/mcp` or another path.
-3. Set the local port in **Connections**, then review the access policy in **Settings**. Command execution is disabled by default.
-4. Start the server from **Overview**.
-5. Configure your HTTPS tunnel separately to forward the public origin to the local target shown in **Connections** (normally `http://127.0.0.1:3000`). Preserve request paths.
-6. Add the public MCP endpoint shown in the sidebar to your MCP client and complete OAuth authorization.
+## Connections
 
-MCP-IO does not install, start or configure Cloudflare Tunnel, ngrok or another tunnel provider. Keep the VS Code window, server and tunnel running while using the connection.
+Open the MCP-IO sidebar and select **Connections**.
+
+### External / Manual
+
+1. Select **External / Manual**.
+2. Enter the public HTTPS origin, without a path, in **Public HTTPS URL**.
+3. Set the local port used by MCP-IO.
+4. Save the connection.
+5. Start your external reverse proxy or tunnel separately, forwarding to the displayed loopback target.
+
+MCP-IO validates the HTTPS origin but does not start, stop or monitor an externally managed process. This preserves the existing manual workflow.
+
+### ngrok
+
+1. Install ngrok on the VS Code extension host: [ngrok downloads](https://ngrok.com/download).
+2. Select **ngrok** and choose **Check CLI**. If it is not found, use **Open official installation guide**, install it on the extension host, then select **Check CLI** again.
+3. Optionally provide an absolute executable path if ngrok is not available through the extension host's PATH.
+4. Select **Save / Replace token**. VS Code opens a password input; the Authtoken is stored directly in VS Code SecretStorage.
+5. Optionally enter a reserved HTTPS domain. Leave it blank to use the stable Dev Domain assigned to your ngrok account.
+6. Save provider settings and select **Start server + tunnel**.
+
+MCP-IO starts ngrok with the Authtoken in its child-process environment, keeps the Agent API bound to loopback, and discovers the active HTTPS origin from the Agent API. It does not parse console output to guess the URL.
+
+### Cloudflare Tunnel
+
+1. Install `cloudflared` on the VS Code extension host: [Cloudflare Tunnel downloads](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/).
+2. Select **Cloudflare Tunnel** and choose **Check CLI**. Install on the extension host if needed, then check again.
+3. Enter the Cloudflare **Account ID**, **Zone ID**, public hostname and a dedicated tunnel name.
+4. Create a scoped Cloudflare API token with:
+   - **Cloudflare Tunnel: Edit** (Tunnel Write) for the selected account.
+   - **DNS: Read** and **DNS: Edit** (DNS Write) scoped to the selected zone.
+5. Select **Save / Replace token**. VS Code opens a password input and stores the API token directly in SecretStorage.
+6. Choose **Check setup** to validate the token against the selected account/zone and verify the hostname belongs to that zone.
+7. Save provider settings and select **Start server + tunnel**.
+
+MCP-IO creates or reuses the dedicated remotely-managed tunnel, updates only its MCP-IO ingress route, creates or reuses the hostname's proxied CNAME record, retrieves the connector token and stores it in SecretStorage. The local MCP-IO listener is started before the `cloudflared` connector.
+
+The tunnel ID is shown in Connections after provisioning. Stopping MCP-IO stops the connector process but **does not delete** the Cloudflare tunnel or DNS record.
+
+MCP-IO refuses to overwrite unrelated ingress rules or DNS records. If the hostname already has conflicting A, AAAA or CNAME records, review those records in Cloudflare DNS and resolve the conflict manually or choose another hostname. No unrelated record is deleted.
+
+## Starting, stopping and restarting
+
+- **Start server + tunnel** starts MCP-IO and the selected managed provider in the required order.
+- **Start tunnel** starts or repairs the managed tunnel when the local MCP-IO server is already running.
+- **Stop tunnel** stops only the managed tunnel; the local MCP-IO server remains running.
+- **Restart tunnel** restarts the provider. If its public origin changes, MCP-IO also restarts the server so OAuth issuer and protected-resource metadata remain consistent.
+- **Stop server + tunnel** stops the managed tunnel before closing the local server.
+- External / Manual mode does not expose managed tunnel-process controls.
+
+The Connections view reports server and tunnel status separately, along with the active public endpoint, local forwarding target, CLI status, last connection time and actionable errors. A running local server does not imply that a tunnel is connected.
+
+Changing the provider, public origin or local port requires a coordinated restart. Reconnect the MCP client if the public origin changes.
 
 ## Settings
 
-The extension contributes these VS Code User settings:
+| Setting | Description |
+|---|---|
+| `mcp-io.port` | Local HTTP listener port and managed tunnel forwarding target. |
+| `mcp-io.publicUrl` | Public HTTPS origin used by External / Manual mode. Managed providers supply their own origin. |
+| `mcp-io.readOnly` | Keeps workspace mutation tools disabled. |
+| `mcp-io.enableExec` | Controls the approved command/process tools. |
+| `mcp-io.allowedOrigins` | Exact browser origins allowed by the local HTTP boundary. |
 
-| Setting | Default | Purpose |
-|---|---:|---|
-| `mcp-io.port` | `3000` | Local loopback HTTP port. Set in **Connections**. |
-| `mcp-io.publicUrl` | Empty | Stable public HTTPS origin used for OAuth. Set in **Connections**. |
-| `mcp-io.readOnly` | `false` | Disable mutation and execution capabilities. Set in **Settings**. |
-| `mcp-io.enableExec` | `false` | Enable command and managed-process tools on the server. Set in **Settings**. |
-| `mcp-io.allowMutationsWithReadScope` | `false` | Expose mutations to read-scope clients; local approval is still required. Set in **Settings**. |
-| `mcp-io.allowedCommands` | `node`, `npm`, `python`, `python3`, `git`, `pytest` | Executable names permitted when execution is enabled. Set in **Settings**. |
-| `mcp-io.deniedCommands` | Shells and command wrappers | Additional executable names denied by policy. Set in **Settings**. |
-| `mcp-io.commandTimeoutMs` | `30000` | Default finite-command timeout, in milliseconds. Set in **Settings**. |
-
-The Control Center saves these settings to VS Code User settings. Workspace-level overrides can take precedence, so remove conflicting overrides if the sidebar reports that a setting cannot be changed effectively. Changes to a running server require a restart.
-
-## Commands
-
-These commands are also available from the Command Palette:
-
-- **MCP-IO: Start Server**
-- **MCP-IO: Stop Server**
-- **MCP-IO: Show Server Status**
-- **MCP-IO: Show Output** — open the live extension/server log in VS Code's Output panel.
-
-## Live output
-
-Run **MCP-IO: Show Output** from the Command Palette, or select **MCP-IO** in the Output panel's channel picker. The log reports extension startup and shutdown, the selected workspace name and listener port, MCP authentication and client requests, tool invocations and outcomes, OAuth events, and local approval decisions. VS Code timestamps and levels each entry.
-
-The log intentionally excludes access and refresh tokens, authorization codes, request bodies, command arguments and tool output. MCP-IO does not start or monitor the external HTTPS tunnel, so the channel shows the configured public endpoint and local forwarding target rather than claiming the tunnel is running.
-
-## Workspace access and approvals
-
-The server exposes only the workspace folder selected when it starts. When VS Code has multiple workspace folders, choose which one MCP-IO may expose. Editor information, language-service requests and diagnostics are restricted to that workspace. Paths outside it and secret-like files are excluded.
-
-Protected changes and sensitive operations require an explicit local owner decision in the **Approvals** section. Each approval applies to one request. Pending requests expire after 60 seconds and are denied when the server stops or the extension deactivates.
-
-The `read_terminal` tool reports output only from processes started and tracked by MCP-IO. It does not inspect arbitrary integrated terminal tabs or unrelated operating-system processes.
-
-## Security warning
-
-Command execution and managed processes are **not an operating-system sandbox**. When enabled and approved, commands run with the permissions of the VS Code user and may access that account's files, credentials, processes and network resources. The executable allowlist is not a security boundary. Keep `mcp-io.enableExec` disabled unless it is needed, and connect only trusted clients to a workspace you are comfortable exposing.
+Non-secret tunnel settings and Cloudflare resource identifiers are stored in VS Code extension state. ngrok Authtokens, Cloudflare API tokens and Cloudflare connector tokens are stored in VS Code SecretStorage. Secrets are not included in webview state or webview messages.
 
 ## Troubleshooting
 
-- **The client cannot connect:** Confirm the server is running, the tunnel forwards to the local port shown in **Connections**, and the public endpoint ends in `/mcp`.
-- **OAuth fails:** Confirm `mcp-io.publicUrl` exactly matches the tunnel's stable HTTPS origin. Do not include `/mcp` in the setting.
-- **Changes do not appear:** Restart MCP-IO after changing settings.
-- **A setting will not save:** Check for a workspace or workspace-folder override in VS Code Settings.
+- **CLI not found:** install the binary on the extension host, not only on the desktop UI machine. Use the executable-path override if needed, then select **Check CLI**.
+- **ngrok authentication fails:** replace the Authtoken and retry. The account token is validated when the ngrok process starts.
+- **Cloudflare account or zone mismatch:** confirm the Account ID, Zone ID and hostname. The hostname must belong to the selected zone.
+- **Cloudflare permission error:** confirm Tunnel Write on the selected account and DNS Read/Write on the selected zone. Tunnel write permissions are exercised during provisioning.
+- **DNS conflict:** inspect existing A, AAAA and CNAME records for the hostname. MCP-IO intentionally refuses to overwrite records it cannot prove it owns.
+- **Tunnel configured but not connected:** check the MCP-IO Output channel for CLI startup, connector health and public HTTPS reachability errors.
+- **OAuth client stops connecting after a domain change:** restart MCP-IO and reconnect the MCP client so it uses the current public issuer.
 
-For source development and automated checks, see the repository's [contributor guide](../CONTRIBUTING.md).
+## Commands
+
+- `MCP-IO: Start Server`
+- `MCP-IO: Stop Server`
+- `MCP-IO: Restart Server`
+- `MCP-IO: Show Output`
+
+Tunnel-specific actions are available from the Connections sidebar.
+
+## Security notes
+
+- Provider credentials are entered through VS Code's host password input, launched from the sidebar. Secret values are never sent in ordinary webview messages.
+- Credentials are stored in SecretStorage, not workspace files, repository files, `.env` files or ordinary VS Code settings.
+- Managed processes are launched with argument arrays and `shell: false`.
+- Provider tokens are passed through child-process environment variables, never command-line arguments.
+- Process output is bounded and credential-redacted.
+- MCP-IO stops only processes it started. It does not kill unrelated ngrok or cloudflared processes.
+- Cloudflare tunnel and DNS resources are preserved on Stop and extension deactivation. MCP-IO does not silently delete provider-side resources.

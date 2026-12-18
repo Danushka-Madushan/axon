@@ -15,12 +15,15 @@ export class TunnelManager {
     await this.serialize(async () => {
       if (this.state.state !== 'connected' && this.state.state !== 'failed') return;
       try {
-        const connected = await provider.isConnected();
+        let connected = await provider.isConnected();
+        if (connected && this.state.publicOrigin && this.options.publicHealthCheck) {
+          connected = await this.options.publicHealthCheck(this.state.publicOrigin);
+        }
         if (connected) {
           const wasConnected = this.state.state === 'connected';
           this.state = { ...this.state, state: 'connected', lastError: null, lastConnectedAt: wasConnected ? this.state.lastConnectedAt : Date.now() };
         } else {
-          this.state = { ...this.state, state: 'failed', lastError: this.state.lastError ?? 'Tunnel health check failed: the provider is no longer connected.' };
+          this.state = { ...this.state, state: 'failed', lastError: this.state.lastError ?? 'Tunnel health check failed: the provider or public HTTPS endpoint is no longer reachable.' };
         }
       } catch (error) {
         this.state = { ...this.state, state: 'failed', lastError: safeError(error) };

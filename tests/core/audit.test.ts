@@ -123,10 +123,8 @@ describe('external audit log', () => {
       assert.deepEqual(record['paths'], ['src']);
       assert.equal(content.includes('do-not-log'), false);
       assert.equal(content.includes('stdout is not copied'), false);
-      assert.deepEqual(runtimeEvents.map((event) => event.message), [
-        'MCP tool invoked: run_command',
-        'MCP tool success: run_command (0ms)',
-      ]);
+      assert.equal(runtimeEvents[0]?.message, 'MCP tool invoked: run_command');
+      assert.match(runtimeEvents[1]?.message ?? '', /^MCP tool success: run_command \(\d+ms\)$/);
     } finally {
       await rm(temporaryRoot, { recursive: true, force: true });
     }

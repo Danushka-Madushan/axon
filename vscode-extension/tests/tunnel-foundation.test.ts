@@ -70,6 +70,105 @@ describe('tunnel foundation', () => {
     await manager.stop();
   });
 
+  it('monitors public HTTPS reachability separately from provider API health', async () => {
+    let publicReachable = true;
+    const provider: TunnelProvider = {
+      id: 'cloudflare',
+      prepare: async () => ({ publicOrigin: 'https://mcp.example.com', session: {} }),
+      start: async () => undefined,
+      isConnected: async () => true,
+      stop: async () => undefined,
+      reconcileLocalOrigin: async () => undefined,
+    };
+    const manager = new TunnelManager({
+      provider,
+      external: { publicOrigin: 'https://manual.example.com' },
+      localPort: 3000,
+      publicHealthCheck: async () => publicReachable,
+    });
+    await manager.prepare();
+    await manager.start();
+    publicReachable = false;
+    const failed = await manager.refreshHealth();
+    assert.equal(failed.state, 'failed');
+    assert.match(failed.lastError ?? '', /public HTTPS endpoint/);
+    publicReachable = true;
+    assert.equal((await manager.refreshHealth()).state, 'connected');
+    await manager.stop();
+  });
+
+  it('rolls back provider preparation failures and records a failed state', async () => {
+    let stopped = 0;
+    const provider: TunnelProvider = {
+      id: 'cloudflare',
+      prepare: async () => { throw new Error('Cloudflare API unavailable'); },
+      start: async () => undefined,
+      isConnected: async () => false,
+      stop: async () => { stopped += 1; },
+      reconcileLocalOrigin: async () => undefined,
+    };
+    const manager = new TunnelManager({ provider, external: { publicOrigin: 'https://manual.example.com' }, localPort: 3000 });
+    await assert.rejects(manager.prepare(), /Cloudflare API unavailable/);
+    assert.equal(stopped, 1);
+    assert.equal(manager.getSnapshot().state, 'failed');
+    assert.match(manager.getSnapshot().lastError ?? '', /Cloudflare API unavailable/);
+  });
+
+  it('updates its local forwarding origin only after provider reconciliation succeeds', async () => {
+    let reconciledOrigin = '';
+    const provider: TunnelProvider = {
+      id: 'cloudflare',
+      prepare: async () => ({ publicOrigin: 'https://mcp.example.com', session: {} }),
+      start: async () => undefined,
+      isConnected: async () => true,
+      stop: async () => undefined,
+      reconcileLocalOrigin: async origin => { reconciledOrigin = origin; },
+    };
+    const manager = new TunnelManager({ provider, external: { publicOrigin: 'https://manual.example.com' }, localPort: 3000 });
+    await manager.reconcilePort(4321);
+    assert.equal(reconciledOrigin, 'http://127.0.0.1:4321');
+    assert.equal(manager.getSnapshot().localOrigin, 'http://127.0.0.1:4321');
+  });
+
+  it('keeps the previous local origin when provider reconciliation fails', async () => {
+    const provider: TunnelProvider = {
+      id: 'ngrok',
+      prepare: async () => ({ publicOrigin: 'https://mcp.example.com', session: {} }),
+      start: async () => undefined,
+      isConnected: async () => true,
+      stop: async () => undefined,
+      reconcileLocalOrigin: async () => { throw new Error('provider rejected port update'); },
+    };
+    const manager = new TunnelManager({ provider, external: { publicOrigin: 'https://manual.example.com' }, localPort: 3000 });
+    await assert.rejects(manager.reconcilePort(4321), /provider rejected port update/);
+    assert.equal(manager.getSnapshot().localOrigin, 'http://127.0.0.1:3000');
+    assert.match(manager.getSnapshot().lastError ?? '', /Could not update tunnel target/);
+  });
+
+  it('supports repeated prepare/start/stop cycles without reusing stale provider sessions', async () => {
+    let prepared = 0;
+    let started = 0;
+    let stopped = 0;
+    const provider: TunnelProvider = {
+      id: 'ngrok',
+      prepare: async () => ({ publicOrigin: 'https://stable.example.com', session: { id: ++prepared } }),
+      start: async () => { started += 1; },
+      isConnected: async () => true,
+      stop: async () => { stopped += 1; },
+      reconcileLocalOrigin: async () => undefined,
+    };
+    const manager = new TunnelManager({ provider, external: { publicOrigin: 'https://manual.example.com' }, localPort: 3000 });
+    for (let cycle = 0; cycle < 3; cycle += 1) {
+      await manager.prepare();
+      await manager.start();
+      await manager.stop();
+    }
+    assert.equal(prepared, 3);
+    assert.equal(started, 3);
+    assert.equal(stopped, 3);
+    assert.equal(manager.getSnapshot().state, 'stopped');
+  });
+
   it('rolls back a provider when health verification fails', async () => {
     let stopped = 0;
     const provider: TunnelProvider = {

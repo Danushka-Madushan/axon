@@ -12,6 +12,7 @@ interface MockState {
   readonly calls: { readonly url: string; readonly method: string; readonly body?: unknown }[];
   readonly dnsRecords: Array<{ id: string; name: string; type: string; content: string; proxied: boolean; comment?: string | null }>;
   ingress: Array<{ hostname?: string; service?: string }>;
+  warpRouting: { enabled: boolean };
   readonly persisted: Array<{ tunnelId: string; dnsRecordId?: string }>;
   savedToken: string | undefined;
   haConnections: number;
@@ -24,7 +25,7 @@ interface MockState {
 
 function createProvider(overrides: Partial<ConstructorParameters<typeof CloudflareTunnelProvider>[0]> = {}) {
   const state: MockState = {
-    calls: [], dnsRecords: [], ingress: [], persisted: [], savedToken: undefined,
+    calls: [], dnsRecords: [], ingress: [], warpRouting: { enabled: true }, persisted: [], savedToken: undefined,
     haConnections: 2, createDnsCount: 0, updateDnsCount: 0, updateConfigCount: 0, processArgs: [], processEnv: undefined,
   };
   const fetcher: typeof fetch = async (input, init) => {
@@ -46,12 +47,13 @@ function createProvider(overrides: Partial<ConstructorParameters<typeof Cloudfla
       return json({ success: true, result: { id: TUNNEL_ID, name: 'mcp-io-test', account_tag: ACCOUNT_ID, config_src: 'cloudflare' } });
     }
     if (url.endsWith(`/accounts/${ACCOUNT_ID}/cfd_tunnel/${TUNNEL_ID}/configurations`) && method === 'GET') {
-      return json({ success: true, result: { config: { ingress: state.ingress } } });
+      return json({ success: true, result: { config: { ingress: state.ingress, 'warp-routing': state.warpRouting } } });
     }
     if (url.endsWith(`/accounts/${ACCOUNT_ID}/cfd_tunnel/${TUNNEL_ID}/configurations`) && method === 'PUT') {
       state.updateConfigCount += 1;
-      const config = (body as { config: { ingress: Array<{ hostname?: string; service?: string }> } }).config;
+      const config = (body as { config: { ingress: Array<{ hostname?: string; service?: string }>; 'warp-routing'?: { enabled: boolean } } }).config;
       state.ingress = config.ingress;
+      if (config['warp-routing']) state.warpRouting = config['warp-routing'];
       return json({ success: true, result: { config } });
     }
     if (url.endsWith(`/accounts/${ACCOUNT_ID}/cfd_tunnel/${TUNNEL_ID}/token`) && method === 'GET') {
@@ -120,6 +122,7 @@ describe('Cloudflare Tunnel provider', () => {
     assert.equal(state.persisted[0]?.tunnelId, TUNNEL_ID);
     assert.equal(state.persisted[1]?.dnsRecordId, 'dns-record-1');
     assert.equal(state.updateConfigCount, 1);
+    assert.equal(state.warpRouting.enabled, true);
     assert.equal(state.createDnsCount, 1);
     assert.deepEqual(state.ingress, [
       { hostname: 'mcp.example.com', service: 'http://127.0.0.1:3000' },

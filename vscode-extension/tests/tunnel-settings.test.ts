@@ -5,10 +5,11 @@ import { DEFAULT_TUNNEL_SETTINGS, normalizeTunnelSettings, validateTunnelSetting
 describe('tunnel settings', () => {
   it('normalizes missing persisted values without secrets', () => {
     assert.deepEqual(normalizeTunnelSettings(undefined), DEFAULT_TUNNEL_SETTINGS);
-    const normalized = normalizeTunnelSettings({ provider: 'ngrok', ngrok: { executablePath: 'ngrok' } });
+    const normalized = normalizeTunnelSettings({ provider: 'ngrok', ngrok: { executablePath: 'ngrok', authtoken: 'never-persist-this-secret' } });
     assert.equal(normalized.provider, 'ngrok');
     assert.equal(normalized.ngrok.executablePath, 'ngrok');
     assert.equal('token' in normalized.ngrok, false);
+    assert.equal(JSON.stringify(normalized).includes('never-persist-this-secret'), false);
   });
 
   it('validates absolute executable overrides and reserved HTTPS origins', () => {
