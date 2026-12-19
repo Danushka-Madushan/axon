@@ -296,6 +296,11 @@ button.tab.active {
   background: transparent;
 }
 
+.segmented.segmented-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 0;
+}
+
 button.segment {
   display: flex;
   flex-direction: column;
@@ -679,7 +684,8 @@ button.approval-alert:hover:not(:disabled) {
   margin-bottom: 14px;
 }
 
-.field label {
+.field label,
+.field .field-label {
   display: block;
   margin-bottom: 5px;
   font-weight: 600;

@@ -1,98 +1,119 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { createManagedProcess } from '../src/tunnel/process-manager.js';
-import { NgrokProvider } from '../src/tunnel/providers/ngrok.js';
+import type { Config } from '@ngrok/ngrok';
+import { NgrokProvider, type NgrokListenerLike } from '../src/tunnel/providers/ngrok.js';
 
-describe('ngrok provider', () => {
-  it('uses a loopback Agent API, environment credentials and the active endpoint URL', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'mcp-io-ngrok-'));
-    let receivedArgs: readonly string[] = [];
-    let receivedEnv: NodeJS.ProcessEnv | undefined;
+describe('ngrok SDK provider', () => {
+  it('opens a listener with authtoken and optional reserved domain', async () => {
+    let receivedConfig: Config | undefined;
+    let closed = false;
+    let activeUrl: string | null = 'https://custom.ngrok.app';
+    const listener: NgrokListenerLike = {
+      url: () => activeUrl,
+      close: async () => {
+        closed = true;
+        activeUrl = null;
+      },
+    };
     const provider = new NgrokProvider({
-      executablePath: process.execPath,
       authtoken: 'test-ngrok-secret',
-      configPath: join(directory, 'ngrok.yml'),
-      fetcher: async input => {
-        const url = String(input);
-        if (url.endsWith('/api/endpoints')) {
-          return new Response(JSON.stringify({ endpoints: [{
-            name: 'mcp-io',
-            url: 'https://assigned.ngrok.app',
-            upstream: { url: 'http://127.0.0.1:3000' },
-          }] }), { status: 200 });
-        }
-        return new Response('ok', { status: 404 });
+      reservedDomain: 'https://custom.ngrok.app/',
+      forward: async (config) => {
+        receivedConfig = config;
+        return listener;
       },
-      processFactory: options => {
-        receivedArgs = options.args;
-        receivedEnv = options.env;
-        return createManagedProcess({
-          executable: process.execPath,
-          args: ['-e', 'setInterval(() => {}, 1000)'],
-          secrets: options.secrets,
-        });
-      },
-      startupTimeoutMs: 1000,
     });
+
     try {
       const prepared = await provider.prepare('http://127.0.0.1:3000');
-      assert.equal(prepared.publicOrigin, 'https://assigned.ngrok.app');
-      assert.ok(receivedArgs.includes('http'));
-      assert.ok(receivedArgs.includes('http://127.0.0.1:3000'));
-      assert.equal(receivedEnv?.['NGROK_AUTHTOKEN'], 'test-ngrok-secret');
-      const config = await readFile(join(directory, 'ngrok.yml'), 'utf8');
-      assert.match(config, /web_addr: 127\.0\.0\.1:4040/);
+      assert.equal(prepared.publicOrigin, 'https://custom.ngrok.app');
+      assert.equal(receivedConfig?.addr, 'http://127.0.0.1:3000');
+      assert.equal(receivedConfig?.authtoken, 'test-ngrok-secret');
+      assert.equal(receivedConfig?.domain, 'custom.ngrok.app');
       await provider.start(prepared);
       assert.equal(await provider.isConnected(), true);
     } finally {
       await provider.stop();
-      await rm(directory, { recursive: true, force: true });
+      assert.equal(closed, true);
+      assert.equal(await provider.isConnected(), false);
     }
   });
 
-  it('stops its managed process when endpoint discovery times out', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'mcp-io-ngrok-timeout-'));
-    let managed: ReturnType<typeof createManagedProcess> | undefined;
+  it('closes the listener if ngrok returns no URL', async () => {
+    let closed = false;
     const provider = new NgrokProvider({
-      executablePath: process.execPath,
       authtoken: 'test-ngrok-secret',
-      configPath: join(directory, 'ngrok.yml'),
-      fetcher: async () => new Response(JSON.stringify({ endpoints: [] }), { status: 200 }),
-      processFactory: options => {
-        managed = createManagedProcess({ executable: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'], secrets: options.secrets });
-        return managed;
-      },
-      startupTimeoutMs: 20,
+      forward: async () => ({
+        url: () => null,
+        close: async () => { closed = true; },
+      }),
     });
-    try {
-      await assert.rejects(provider.prepare('http://127.0.0.1:3000'), /Timed out waiting for ngrok/);
-      assert.ok(managed);
-      const exit = await managed.exited;
-      assert.ok(exit.code !== null || exit.signal !== null);
-    } finally {
-      await provider.stop();
-      await rm(directory, { recursive: true, force: true });
-    }
+
+    await assert.rejects(provider.prepare('http://127.0.0.1:3000'), /without a public HTTPS URL/);
+    assert.equal(closed, true);
+    assert.equal(await provider.isConnected(), false);
   });
 
-  it('rejects an Agent API configured on a non-loopback interface', () => {
-    assert.throws(() => new NgrokProvider({
-      executablePath: process.execPath,
-      authtoken: 'token',
-      configPath: join(tmpdir(), 'ngrok.yml'),
-      agentApiOrigin: 'http://0.0.0.0:4040',
-    }), /loopback/);
+  it('requires an authtoken', () => {
+    assert.throws(() => new NgrokProvider({ authtoken: '   ' }), /Authtoken/);
   });
 
-  it('requires an HTTPS reserved domain', () => {
+  it('requires an HTTPS reserved domain when provided', () => {
     assert.throws(() => new NgrokProvider({
-      executablePath: process.execPath,
       authtoken: 'token',
-      configPath: join(tmpdir(), 'ngrok.yml'),
       reservedDomain: 'http://example.ngrok.app',
     }), /HTTPS/);
+  });
+
+  it('accepts a reserved domain without an https:// prefix', async () => {
+    let receivedDomain: string | undefined;
+    const provider = new NgrokProvider({
+      authtoken: 'test-ngrok-secret',
+      reservedDomain: 'custom.ngrok.app',
+      forward: async (config) => {
+        receivedDomain = config.domain;
+        return {
+          url: () => 'https://custom.ngrok.app',
+          close: async () => undefined,
+        };
+      },
+    });
+    try {
+      const prepared = await provider.prepare('http://127.0.0.1:3000');
+      assert.equal(receivedDomain, 'custom.ngrok.app');
+      assert.equal(prepared.publicOrigin, 'https://custom.ngrok.app');
+    } finally {
+      await provider.stop();
+    }
+  });
+
+  it('falls back without domain if binding the reserved domain fails', async () => {
+    const calls: Config[] = [];
+    const warnings: string[] = [];
+    const provider = new NgrokProvider({
+      authtoken: 'test-ngrok-secret',
+      reservedDomain: 'taken.ngrok-free.dev',
+      logger: (level, message) => {
+        if (level === 'warn') warnings.push(message);
+      },
+      forward: async (config) => {
+        calls.push(config);
+        if (config.domain) throw new Error('ERR_NGROK_334: endpoint already online');
+        return {
+          url: () => 'https://ephemeral-example.ngrok-free.app',
+          close: async () => undefined,
+        };
+      },
+    });
+    try {
+      const prepared = await provider.prepare('http://127.0.0.1:3000');
+      assert.equal(calls.length, 2);
+      assert.equal(calls[0]?.domain, 'taken.ngrok-free.dev');
+      assert.equal(calls[1]?.domain, undefined);
+      assert.equal(prepared.publicOrigin, 'https://ephemeral-example.ngrok-free.app');
+      assert.ok(warnings.some(message => message.includes('taken.ngrok-free.dev')));
+    } finally {
+      await provider.stop();
+    }
   });
 });

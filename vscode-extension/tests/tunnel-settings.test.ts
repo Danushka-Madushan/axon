@@ -5,39 +5,65 @@ import { DEFAULT_TUNNEL_SETTINGS, normalizeTunnelSettings, validateTunnelSetting
 describe('tunnel settings', () => {
   it('normalizes missing persisted values without secrets', () => {
     assert.deepEqual(normalizeTunnelSettings(undefined), DEFAULT_TUNNEL_SETTINGS);
-    const normalized = normalizeTunnelSettings({ provider: 'ngrok', ngrok: { executablePath: 'ngrok', authtoken: 'never-persist-this-secret' } });
+    const normalized = normalizeTunnelSettings({
+      provider: 'ngrok',
+      ngrok: { reservedDomain: 'https://mcp.example.com', authtoken: 'never-persist-this-secret' },
+    });
     assert.equal(normalized.provider, 'ngrok');
-    assert.equal(normalized.ngrok.executablePath, 'ngrok');
-    assert.equal('token' in normalized.ngrok, false);
+    assert.equal(normalized.ngrok.reservedDomain, 'https://mcp.example.com');
+    assert.equal('authtoken' in normalized.ngrok, false);
     assert.equal(JSON.stringify(normalized).includes('never-persist-this-secret'), false);
   });
 
-  it('validates absolute executable overrides and reserved HTTPS origins', () => {
-    const settings = normalizeTunnelSettings({
+  it('validates ngrok random and reserved HTTPS domain modes', () => {
+    const randomMode = normalizeTunnelSettings({
       provider: 'ngrok',
-      ngrok: { executablePath: 'C:\\tools\\ngrok.exe', reservedDomain: 'https://mcp.example.com' },
+      ngrok: { domainMode: 'random', reservedDomain: 'http://ignored-in-random-mode.example' },
     });
-    assert.doesNotThrow(() => validateTunnelSettings(settings));
-    const relative = normalizeTunnelSettings({ provider: 'ngrok', ngrok: { executablePath: './ngrok' } });
-    assert.throws(() => validateTunnelSettings(relative), /absolute/);
-    const invalidOrigin = normalizeTunnelSettings({ provider: 'ngrok', ngrok: { reservedDomain: 'http://mcp.example.com' } });
+    assert.equal(randomMode.ngrok.domainMode, 'random');
+    assert.doesNotThrow(() => validateTunnelSettings(randomMode));
+
+    const validReserved = normalizeTunnelSettings({
+      provider: 'ngrok',
+      ngrok: { domainMode: 'reserved', reservedDomain: 'https://mcp.example.com' },
+    });
+    assert.doesNotThrow(() => validateTunnelSettings(validReserved));
+
+    const validBareDomain = normalizeTunnelSettings({
+      provider: 'ngrok',
+      ngrok: { domainMode: 'reserved', reservedDomain: 'your-domain.ngrok.app' },
+    });
+    assert.doesNotThrow(() => validateTunnelSettings(validBareDomain));
+
+    const missingReserved = normalizeTunnelSettings({
+      provider: 'ngrok',
+      ngrok: { domainMode: 'reserved', reservedDomain: '' },
+    });
+    assert.throws(() => validateTunnelSettings(missingReserved), /reserved HTTPS domain/i);
+
+    const invalidOrigin = normalizeTunnelSettings({
+      provider: 'ngrok',
+      ngrok: { domainMode: 'reserved', reservedDomain: 'http://mcp.example.com' },
+    });
     assert.throws(() => validateTunnelSettings(invalidOrigin), /HTTPS/);
+
+    const legacyInferred = normalizeTunnelSettings({
+      provider: 'ngrok',
+      ngrok: { reservedDomain: 'https://legacy.ngrok.app' },
+    });
+    assert.equal(legacyInferred.ngrok.domainMode, 'reserved');
   });
 
-  it('requires valid Cloudflare account, zone, hostname and tunnel metadata', () => {
-    const settings = normalizeTunnelSettings({
+  it('validates optional absolute cloudflared executable path', () => {
+    const valid = normalizeTunnelSettings({
       provider: 'cloudflare',
-      cloudflare: {
-        accountId: 'a'.repeat(32),
-        zoneId: 'b'.repeat(32),
-        hostname: 'mcp.example.com',
-        tunnelName: 'mcp-io',
-        tunnelId: '12345678-1234-4abc-8def-1234567890ab',
-        dnsRecordId: 'dns-record-id',
-      },
+      cloudflare: { executablePath: 'C:\\tools\\cloudflared.exe' },
     });
-    assert.doesNotThrow(() => validateTunnelSettings(settings));
-    assert.throws(() => validateTunnelSettings({ ...settings, cloudflare: { ...settings.cloudflare, hostname: 'bad..example.com' } }), /valid hostname/);
-    assert.throws(() => validateTunnelSettings({ ...settings, cloudflare: { ...settings.cloudflare, accountId: 'bad' } }), /Account ID/);
+    assert.doesNotThrow(() => validateTunnelSettings(valid));
+    const relative = normalizeTunnelSettings({
+      provider: 'cloudflare',
+      cloudflare: { executablePath: './cloudflared' },
+    });
+    assert.throws(() => validateTunnelSettings(relative), /absolute/);
   });
 });

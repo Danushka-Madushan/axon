@@ -16,6 +16,7 @@
   "files": [
     "dist/**",
     "media/**",
+    "node_modules/@ngrok/**",
     "README.md",
     "package.json"
   ],
@@ -73,7 +74,7 @@
         "mcp-io.publicUrl": {
           "type": "string",
           "default": "",
-          "description": "Public HTTPS origin used by External / Manual mode. Managed ngrok or Cloudflare providers supply their own origin."
+          "description": "Public HTTPS origin used by Manual mode. Managed ngrok or Cloudflare providers supply their own origin."
         },
         "mcp-io.readOnly": {
           "type": "boolean",
@@ -137,16 +138,19 @@
     }
   },
   "scripts": {
-    "compile": "tsc -p . && esbuild out/extension.js --bundle --platform=node --format=cjs --external:vscode --outfile=dist/extension.js --sourcemap",
+    "compile": "tsc -p . && esbuild out/extension.js --bundle --platform=node --format=cjs --external:vscode --external:@ngrok/ngrok --outfile=dist/extension.js --sourcemap",
     "watch": "tsc -p . --watch",
     "vscode:prepublish": "npm --prefix .. run build && npm run compile"
   },
   "devDependencies": {
-    "mcp-io": "file:..",
-    "zod": "4.6.7",
     "@types/node": "24.19.5",
     "@types/vscode": "1.150.0",
     "esbuild": "0.28.2",
-    "typescript": "7.0.2"
+    "mcp-io": "file:..",
+    "typescript": "7.0.2",
+    "zod": "4.6.7"
+  },
+  "dependencies": {
+    "@ngrok/ngrok": "^1.8.1"
   }
 }

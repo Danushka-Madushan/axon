@@ -1,7 +1,7 @@
-# Feature 01 — Tunnel Provider Management
+# Feature 01 - Tunnel Provider Management
 
 **Project:** MCP-IO for VS Code  
-**Roadmap item:** 1 — Manage ngrok and Cloudflare Tunnel from the sidebar  
+**Roadmap item:** 1 - Manage ngrok and Cloudflare Tunnel from the sidebar  
 **Target implementation branch:** `feature/tunnel-provider-management`  
 **Starting branch:** `main`  
 **Status:** Phase 4 sidebar/startup integration implemented; Phase 5 hardening and acceptance in progress
@@ -116,9 +116,9 @@ The API operations used by the provider require:
 
 | Resource | Permission | Why |
 |---|---|---|
-| Account — Cloudflare Tunnel | **Write** | Create/read the dedicated tunnel, update its remotely-managed ingress configuration, and retrieve its connector token. |
-| Zone — DNS | **Read** | Validate the zone/account relationship and inspect existing DNS records before making changes. |
-| Zone — DNS | **Write** | Create a new MCP-IO CNAME or update the exact saved record carrying the MCP-IO ownership marker. |
+| Account - Cloudflare Tunnel | **Write** | Create/read the dedicated tunnel, update its remotely-managed ingress configuration, and retrieve its connector token. |
+| Zone - DNS | **Read** | Validate the zone/account relationship and inspect existing DNS records before making changes. |
+| Zone - DNS | **Write** | Create a new MCP-IO CNAME or update the exact saved record carrying the MCP-IO ownership marker. |
 
 Scope the token to the selected account and selected zone. Cloudflare's current API documents these permission names as `Cloudflare Tunnel Write`, `DNS Read`, and `DNS Write`; a broad Zone Read permission is not required for the implemented validation call.
 
@@ -172,7 +172,7 @@ The current extension startup flow reads settings, creates the HTTP app, starts 
 
 Use a two-stage provider lifecycle so ngrok's dynamically assigned URL can be discovered before the OAuth application is created.
 
-**Stage A — Prepare provider**
+**Stage A - Prepare provider**
 
 - Validate the selected CLI, provider configuration and credentials.
 - For ngrok: start the ngrok agent/tunnel process and discover its actual stable HTTPS endpoint through the local Agent API.
@@ -180,7 +180,7 @@ Use a two-stage provider lifecycle so ngrok's dynamically assigned URL can be di
 - For External / Manual: use the existing configured public URL.
 - Return a validated HTTPS origin and a managed resource/session handle.
 
-**Stage B — Start local server and establish tunnel**
+**Stage B - Start local server and establish tunnel**
 
 - Create MCP-IO's HTTP app using the returned public origin.
 - Start the loopback-only MCP-IO listener.
@@ -396,7 +396,7 @@ The manager should own rollback and overall state transitions.
 
 ## 8. Implementation phases
 
-### Phase 1 — Architecture and lifecycle foundation
+### Phase 1 - Architecture and lifecycle foundation
 
 - [x] Create `feature/tunnel-provider-management` from `main`.
 - [x] Add provider types and lifecycle state model.
@@ -409,7 +409,7 @@ The manager should own rollback and overall state transitions.
 
 **Phase 1 foundation validation:** `npm run check` passes (133 tests, 0 failures); `npm --prefix vscode-extension run compile` passes. The foundation is implemented as isolated modules. It is not yet wired into the extension activation/startup lifecycle or sidebar; that integration remains part of the later orchestration/UI work in this feature.
 
-### Phase 2 — ngrok implementation
+### Phase 2 - ngrok implementation
 
 - [x] Add the ngrok provider implementation behind the shared provider contract.
 - [x] Add secure Authtoken injection through `NGROK_AUTHTOKEN` (credential persistence uses the Phase 1 SecretStorage abstraction).
@@ -424,7 +424,7 @@ The manager should own rollback and overall state transitions.
 
 **Phase 2 progress:** Provider implementation, sidebar credential entry, startup orchestration and user-facing CLI installation guidance are integrated. The remaining Phase 2 acceptance item is a real-account smoke test with an ngrok stable Dev Domain.
 
-### Phase 3 — Cloudflare provisioning and connector
+### Phase 3 - Cloudflare provisioning and connector
 
 - [x] Implement the provider against the official Cloudflare Tunnel API.
 - [x] Validate Account ID, Zone ID, zone/account relationship, hostname and zone ownership.
@@ -447,7 +447,7 @@ The manager should own rollback and overall state transitions.
 
 **Exit condition:** A user with a Cloudflare-managed domain and appropriately scoped API token can provision and operate a dedicated MCP-IO tunnel from the sidebar without manually writing tunnel configuration or DNS records.
 
-### Phase 4 — Sidebar integration and server orchestration
+### Phase 4 - Sidebar integration and server orchestration
 
 - [x] Add provider selector and dynamic provider-specific forms to Connections.
 - [x] Add CLI detection, missing-CLI guidance and Check again.
@@ -461,7 +461,7 @@ The manager should own rollback and overall state transitions.
 
 **Exit condition:** Users can configure and operate both providers entirely from the sidebar, while the External / Manual workflow remains functional.
 
-### Phase 5 — Hardening, documentation and acceptance
+### Phase 5 - Hardening, documentation and acceptance
 
 - [ ] Test startup rollback at every extension startup failure boundary.
 - [x] Test repeated provider prepare/start/stop cycles and unexpected child-process exit.

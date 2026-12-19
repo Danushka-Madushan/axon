@@ -1,8 +1,10 @@
 import { validateHttpsOrigin } from './url-validation.js';
 import { localTunnelOrigin } from './types.js';
 import type { TunnelManagerOptions, TunnelSnapshot, PreparedTunnel } from './types.js';
+const DEFAULT_HEALTH_FAILURE_THRESHOLD = 3;
+
 export class TunnelManager {
-  private state: TunnelSnapshot; private prepared: PreparedTunnel | undefined; private operation: Promise<void> | undefined;
+  private state: TunnelSnapshot; private prepared: PreparedTunnel | undefined; private operation: Promise<void> | undefined; private consecutiveHealthFailures = 0;
   public constructor(private readonly options: TunnelManagerOptions) {
     const provider = options.provider;
     const externalOrigin = provider ? null : validateHttpsOrigin(options.external.publicOrigin);
@@ -12,6 +14,7 @@ export class TunnelManager {
   public async refreshHealth(): Promise<TunnelSnapshot> {
     const provider = this.options.provider;
     if (!provider || (this.state.state !== 'connected' && this.state.state !== 'failed')) return this.getSnapshot();
+    const threshold = Math.max(1, Math.trunc(this.options.healthFailureThreshold ?? DEFAULT_HEALTH_FAILURE_THRESHOLD));
     await this.serialize(async () => {
       if (this.state.state !== 'connected' && this.state.state !== 'failed') return;
       try {
@@ -21,19 +24,29 @@ export class TunnelManager {
         }
         if (connected) {
           const wasConnected = this.state.state === 'connected';
+          this.consecutiveHealthFailures = 0;
           this.state = { ...this.state, state: 'connected', lastError: null, lastConnectedAt: wasConnected ? this.state.lastConnectedAt : Date.now() };
         } else {
-          this.state = { ...this.state, state: 'failed', lastError: this.state.lastError ?? 'Tunnel health check failed: the provider or public HTTPS endpoint is no longer reachable.' };
+          this.recordHealthFailure(provider.id, 'Tunnel health check failed: the provider or public HTTPS endpoint is no longer reachable.', threshold);
         }
       } catch (error) {
-        this.state = { ...this.state, state: 'failed', lastError: safeError(error) };
+        this.recordHealthFailure(provider.id, safeError(error), threshold);
       }
     });
     return this.getSnapshot();
   }
+  private recordHealthFailure(providerId: TunnelSnapshot['provider'], message: string, threshold: number): void {
+    this.consecutiveHealthFailures += 1;
+    if (this.state.state === 'connected' && this.consecutiveHealthFailures < threshold) {
+      this.options.logger?.('warn', `${providerId} tunnel health check failed (${this.consecutiveHealthFailures}/${threshold}): ${message}`);
+      return;
+    }
+    this.state = { ...this.state, state: 'failed', lastError: this.state.lastError ?? message };
+  }
   public async prepare(): Promise<string> {
     if (!this.options.provider) { this.state = { ...this.state, state: 'configured' }; return this.state.publicOrigin ?? validateHttpsOrigin(this.options.external.publicOrigin); }
     return this.serialize(async () => {
+      this.consecutiveHealthFailures = 0;
       this.state = { ...this.state, state: 'starting', lastError: null };
       try { this.prepared = await this.options.provider!.prepare(this.state.localOrigin); const origin = validateHttpsOrigin(this.prepared.publicOrigin); this.state = { ...this.state, publicOrigin: origin, state: 'configured' }; return origin; }
       catch (error) { this.state = { ...this.state, state: 'failed', lastError: safeError(error) }; await this.options.provider!.stop().catch(() => undefined); throw error; }
@@ -42,6 +55,7 @@ export class TunnelManager {
   public async start(): Promise<void> {
     const provider = this.options.provider; if (!provider) return; if (!this.prepared) throw new Error('Prepare the tunnel provider before starting its connector.');
     await this.serialize(async () => {
+      this.consecutiveHealthFailures = 0;
       this.state = { ...this.state, state: 'starting', lastError: null };
       try { await provider.start(this.prepared!); if (!await provider.isConnected()) throw new Error('Tunnel process started but provider health check is not connected.'); this.state = { ...this.state, state: 'connected', lastConnectedAt: Date.now() }; }
       catch (error) { this.state = { ...this.state, state: 'failed', lastError: safeError(error) }; await provider.stop().catch(() => undefined); throw error; }
@@ -49,7 +63,7 @@ export class TunnelManager {
   }
   public async stop(): Promise<void> {
     const provider = this.options.provider; if (!provider) return;
-    await this.serialize(async () => { this.state = { ...this.state, state: 'stopping' }; try { await provider.stop(); this.state = { ...this.state, state: 'stopped' }; } catch (error) { this.state = { ...this.state, state: 'failed', lastError: safeError(error) }; throw error; } });
+    await this.serialize(async () => { this.consecutiveHealthFailures = 0; this.state = { ...this.state, state: 'stopping' }; try { await provider.stop(); this.state = { ...this.state, state: 'stopped' }; } catch (error) { this.state = { ...this.state, state: 'failed', lastError: safeError(error) }; throw error; } });
   }
   public async reconcilePort(port: number): Promise<void> {
     const next = localTunnelOrigin(port); const provider = this.options.provider;

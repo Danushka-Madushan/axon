@@ -36,7 +36,7 @@ describe('tunnel foundation', () => {
     assert.equal(await credentials.getNgrokToken(), 'secret-token');
     await credentials.removeNgrokToken();
     assert.equal(await credentials.getNgrokToken(), undefined);
-    await assert.rejects(credentials.saveCloudflareApiToken('bad\ntoken'));
+    await assert.rejects(credentials.saveNgrokToken('bad\ntoken'));
   });
 
   it('keeps External / Manual mode without owning a process', async () => {
@@ -48,6 +48,7 @@ describe('tunnel foundation', () => {
 
   it('monitors provider health and recovers its status when connectivity returns', async () => {
     let connected = true;
+    const warnings: string[] = [];
     const provider: TunnelProvider = {
       id: 'ngrok',
       prepare: async () => ({ publicOrigin: 'https://stable.example.com', session: {} }),
@@ -56,11 +57,21 @@ describe('tunnel foundation', () => {
       stop: async () => undefined,
       reconcileLocalOrigin: async () => undefined,
     };
-    const manager = new TunnelManager({ provider, external: { publicOrigin: 'https://manual.example.com' }, localPort: 3000 });
+    const manager = new TunnelManager({
+      provider,
+      external: { publicOrigin: 'https://manual.example.com' },
+      localPort: 3000,
+      logger: (level, message) => { if (level === 'warn') warnings.push(message); },
+    });
     await manager.prepare();
     await manager.start();
     assert.equal(manager.getSnapshot().state, 'connected');
     connected = false;
+    assert.equal((await manager.refreshHealth()).state, 'connected');
+    assert.equal((await manager.refreshHealth()).state, 'connected');
+    assert.equal(warnings.length, 2);
+    assert.match(warnings[0] ?? '', /\(1\/3\)/);
+    assert.match(warnings[1] ?? '', /\(2\/3\)/);
     assert.equal((await manager.refreshHealth()).state, 'failed');
     connected = true;
     const recovered = await manager.refreshHealth();
@@ -72,6 +83,7 @@ describe('tunnel foundation', () => {
 
   it('monitors public HTTPS reachability separately from provider API health', async () => {
     let publicReachable = true;
+    const warnings: string[] = [];
     const provider: TunnelProvider = {
       id: 'cloudflare',
       prepare: async () => ({ publicOrigin: 'https://mcp.example.com', session: {} }),
@@ -84,11 +96,23 @@ describe('tunnel foundation', () => {
       provider,
       external: { publicOrigin: 'https://manual.example.com' },
       localPort: 3000,
+      logger: (level, message) => { if (level === 'warn') warnings.push(message); },
       publicHealthCheck: async () => publicReachable,
     });
     await manager.prepare();
     await manager.start();
     publicReachable = false;
+    // Two transient failures log warnings without marking the tunnel failed.
+    assert.equal((await manager.refreshHealth()).state, 'connected');
+    assert.equal((await manager.refreshHealth()).state, 'connected');
+    assert.equal(manager.getSnapshot().lastError, null);
+    assert.equal(warnings.length, 2);
+    // Recovery resets the consecutive failure counter.
+    publicReachable = true;
+    assert.equal((await manager.refreshHealth()).state, 'connected');
+    publicReachable = false;
+    assert.equal((await manager.refreshHealth()).state, 'connected');
+    assert.equal((await manager.refreshHealth()).state, 'connected');
     const failed = await manager.refreshHealth();
     assert.equal(failed.state, 'failed');
     assert.match(failed.lastError ?? '', /public HTTPS endpoint/);

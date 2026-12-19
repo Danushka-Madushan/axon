@@ -4,20 +4,21 @@ MCP-IO runs the MCP server from your VS Code workspace and provides a sidebar fo
 
 The Connections view supports three remote-access modes:
 
-- **External / Manual** — use an HTTPS origin and tunnel that you manage yourself.
-- **ngrok** — MCP-IO starts and monitors its own ngrok process and discovers the public endpoint from the local Agent API.
-- **Cloudflare Tunnel** — MCP-IO provisions a dedicated remotely-managed tunnel, configures its ingress and DNS record, and starts `cloudflared`.
+- **Manual** - use an HTTPS origin and tunnel that you manage yourself (for example, a Cloudflare Tunnel configured in the Cloudflare dashboard or a reverse proxy).
+- **ngrok** - uses the official `@ngrok/ngrok` SDK directly from the extension host (no `ngrok` CLI binary required).
+- **Cloudflare** - uses a Cloudflare Quick Tunnel via `cloudflared` (no Cloudflare account or API token required; creates a temporary `trycloudflare.com` URL on each start).
 
-Tunnel configuration, credentials and lifecycle actions are available through the VS Code UI. Once the provider CLI is installed on the extension host, no terminal commands or YAML editing are required for normal setup; CLI installation itself follows the provider's official OS-specific instructions.
+Tunnel configuration, credentials and lifecycle actions are available through the VS Code UI.
 
 ## Requirements
 
 - Visual Studio Code 1.125.0 or later.
 - Node.js 20.19 or later for building the extension from source.
 - A public HTTPS origin for remote MCP clients. Managed providers can supply this origin automatically.
-- For ngrok or Cloudflare Tunnel, install the corresponding CLI on the **VS Code extension host**.
+- For **ngrok**: an ngrok Authtoken (no CLI binary required).
+- For **Cloudflare** Quick Tunnel: `cloudflared` installed on the **VS Code extension host**.
 
-In Remote SSH, WSL or a Dev Container, the extension host may run on a different operating system from the desktop UI. Install the tunnel CLI on the host running this extension, not merely on the computer displaying VS Code. The optional executable-path fields refer to paths on that extension host.
+In Remote SSH, WSL or a Dev Container, the extension host may run on a different operating system from the desktop UI. Install `cloudflared` on the host running this extension, not merely on the computer displaying VS Code. The optional executable-path field refers to a path on that extension host.
 
 ## Build and run from source
 
@@ -36,9 +37,9 @@ The extension's output is available from **View → Output → MCP-IO**. Provide
 
 Open the MCP-IO sidebar and select **Connections**.
 
-### External / Manual
+### Manual
 
-1. Select **External / Manual**.
+1. Select **Manual**.
 2. Enter the public HTTPS origin, without a path, in **Public HTTPS URL**.
 3. Set the local port used by MCP-IO.
 4. Save the connection.
@@ -48,32 +49,21 @@ MCP-IO validates the HTTPS origin but does not start, stop or monitor an externa
 
 ### ngrok
 
-1. Install ngrok on the VS Code extension host: [ngrok downloads](https://ngrok.com/download).
-2. Select **ngrok** and choose **Check CLI**. If it is not found, use **Open official installation guide**, install it on the extension host, then select **Check CLI** again.
-3. Optionally provide an absolute executable path if ngrok is not available through the extension host's PATH.
-4. Select **Save / Replace token**. VS Code opens a password input; the Authtoken is stored directly in VS Code SecretStorage.
-5. Optionally enter a reserved HTTPS domain. Leave it blank to use the stable Dev Domain assigned to your ngrok account.
-6. Save provider settings and select **Start server + tunnel**.
+1. Select **ngrok** on the Connection page.
+2. Select **Configure** under **ngrok Authtoken**. VS Code opens a password input; the Authtoken is stored directly in VS Code SecretStorage.
+3. Optionally enter a reserved HTTPS domain. Leave it blank to use the domain assigned to your ngrok account.
+4. Save connection settings and select **Start MCP server**.
 
-MCP-IO starts ngrok with the Authtoken in its child-process environment, keeps the Agent API bound to loopback, and discovers the active HTTPS origin from the Agent API. It does not parse console output to guess the URL.
+MCP-IO opens the tunnel listener using the `@ngrok/ngrok` SDK without spawning an external `ngrok` binary or polling a local Agent API.
 
-### Cloudflare Tunnel
+### Cloudflare
 
 1. Install `cloudflared` on the VS Code extension host: [Cloudflare Tunnel downloads](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/).
-2. Select **Cloudflare Tunnel** and choose **Check CLI**. Install on the extension host if needed, then check again.
-3. Enter the Cloudflare **Account ID**, **Zone ID**, public hostname and a dedicated tunnel name.
-4. Create a scoped Cloudflare API token with:
-   - **Cloudflare Tunnel: Edit** (Tunnel Write) for the selected account.
-   - **DNS: Read** and **DNS: Edit** (DNS Write) scoped to the selected zone.
-5. Select **Save / Replace token**. VS Code opens a password input and stores the API token directly in SecretStorage.
-6. Choose **Check setup** to validate the token against the selected account/zone and verify the hostname belongs to that zone.
-7. Save provider settings and select **Start server + tunnel**.
+2. Select **Cloudflare** and choose **Check setup**. If `cloudflared` is not found, use **Install guide**, install it on the extension host, then check again.
+3. Optionally provide an absolute `cloudflared` executable path under **Advanced**.
+4. Save connection settings and select **Start MCP server**.
 
-MCP-IO creates or reuses the dedicated remotely-managed tunnel, updates only its MCP-IO ingress route, creates or reuses the hostname's proxied CNAME record, retrieves the connector token and stores it in SecretStorage. The local MCP-IO listener is started before the `cloudflared` connector.
-
-The tunnel ID is shown in Connections after provisioning. Stopping MCP-IO stops the connector process but **does not delete** the Cloudflare tunnel or DNS record.
-
-MCP-IO refuses to overwrite unrelated ingress rules or DNS records. If the hostname already has conflicting A, AAAA or CNAME records, review those records in Cloudflare DNS and resolve the conflict manually or choose another hostname. No unrelated record is deleted.
+MCP-IO runs `cloudflared tunnel --no-autoupdate --url http://127.0.0.1:<port>` and reads the generated `https://*.trycloudflare.com` URL before starting the local server so OAuth metadata matches the live URL. For a fixed domain via a Cloudflare dashboard-managed tunnel, use **Manual**.
 
 ## Starting, stopping and restarting
 
@@ -82,7 +72,7 @@ MCP-IO refuses to overwrite unrelated ingress rules or DNS records. If the hostn
 - **Stop tunnel** stops only the managed tunnel; the local MCP-IO server remains running.
 - **Restart tunnel** restarts the provider. If its public origin changes, MCP-IO also restarts the server so OAuth issuer and protected-resource metadata remain consistent.
 - **Stop server + tunnel** stops the managed tunnel before closing the local server.
-- External / Manual mode does not expose managed tunnel-process controls.
+- Manual mode does not expose managed tunnel-process controls.
 
 The Connections view reports server and tunnel status separately, along with the active public endpoint, local forwarding target, CLI status, last connection time and actionable errors. A running local server does not imply that a tunnel is connected.
 
@@ -93,21 +83,18 @@ Changing the provider, public origin or local port requires a coordinated restar
 | Setting | Description |
 |---|---|
 | `mcp-io.port` | Local HTTP listener port and managed tunnel forwarding target. |
-| `mcp-io.publicUrl` | Public HTTPS origin used by External / Manual mode. Managed providers supply their own origin. |
+| `mcp-io.publicUrl` | Public HTTPS origin used by Manual mode. Managed providers supply their own origin. |
 | `mcp-io.readOnly` | Keeps workspace mutation tools disabled. |
 | `mcp-io.enableExec` | Controls the approved command/process tools. |
 | `mcp-io.allowedOrigins` | Exact browser origins allowed by the local HTTP boundary. |
 
-Non-secret tunnel settings and Cloudflare resource identifiers are stored in VS Code extension state. ngrok Authtokens, Cloudflare API tokens and Cloudflare connector tokens are stored in VS Code SecretStorage. Secrets are not included in webview state or webview messages.
+Non-secret tunnel settings are stored in VS Code extension state. ngrok Authtokens are stored in VS Code SecretStorage. Secrets are not included in webview state or webview messages.
 
 ## Troubleshooting
 
-- **CLI not found:** install the binary on the extension host, not only on the desktop UI machine. Use the executable-path override if needed, then select **Check CLI**.
-- **ngrok authentication fails:** replace the Authtoken and retry. The account token is validated when the ngrok process starts.
-- **Cloudflare account or zone mismatch:** confirm the Account ID, Zone ID and hostname. The hostname must belong to the selected zone.
-- **Cloudflare permission error:** confirm Tunnel Write on the selected account and DNS Read/Write on the selected zone. Tunnel write permissions are exercised during provisioning.
-- **DNS conflict:** inspect existing A, AAAA and CNAME records for the hostname. MCP-IO intentionally refuses to overwrite records it cannot prove it owns.
-- **Tunnel configured but not connected:** check the MCP-IO Output channel for CLI startup, connector health and public HTTPS reachability errors.
+- **Cloudflare CLI not found:** install `cloudflared` on the extension host, not only on the desktop UI machine. Use the executable-path override under **Advanced** if needed, then select **Check setup**.
+- **ngrok authentication fails:** replace the Authtoken via **Configure** and retry. The token is validated when the SDK listener opens.
+- **Tunnel configured but not connected:** check the MCP-IO Output channel for startup, health check and public HTTPS reachability errors.
 - **OAuth client stops connecting after a domain change:** restart MCP-IO and reconnect the MCP client so it uses the current public issuer.
 
 ## Commands

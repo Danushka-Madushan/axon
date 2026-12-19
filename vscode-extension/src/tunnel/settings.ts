@@ -1,18 +1,14 @@
-import { validateHostname, validateHttpsOrigin } from './url-validation.js';
+import { validateHttpsOrigin } from './url-validation.js';
 import type { TunnelProviderId } from './types.js';
 
+export type NgrokDomainMode = 'random' | 'reserved';
+
 export interface NgrokTunnelSettings {
-  readonly executablePath: string;
+  readonly domainMode: NgrokDomainMode;
   readonly reservedDomain: string;
 }
 export interface CloudflareTunnelSettings {
   readonly executablePath: string;
-  readonly accountId: string;
-  readonly zoneId: string;
-  readonly hostname: string;
-  readonly tunnelName: string;
-  readonly tunnelId: string;
-  readonly dnsRecordId: string;
 }
 export interface TunnelSettings {
   readonly provider: TunnelProviderId;
@@ -23,16 +19,8 @@ export const TUNNEL_SETTINGS_KEY = 'mcp-io.tunnel.settings';
 
 export const DEFAULT_TUNNEL_SETTINGS: TunnelSettings = {
   provider: 'external',
-  ngrok: { executablePath: '', reservedDomain: '' },
-  cloudflare: {
-    executablePath: '',
-    accountId: '',
-    zoneId: '',
-    hostname: '',
-    tunnelName: 'mcp-io',
-    tunnelId: '',
-    dnsRecordId: '',
-  },
+  ngrok: { domainMode: 'random', reservedDomain: '' },
+  cloudflare: { executablePath: '' },
 };
 
 export function normalizeTunnelSettings(value: unknown): TunnelSettings {
@@ -41,45 +29,44 @@ export function normalizeTunnelSettings(value: unknown): TunnelSettings {
   const ngrok = input['ngrok'] && typeof input['ngrok'] === 'object' ? input['ngrok'] as Record<string, unknown> : {};
   const cloudflare = input['cloudflare'] && typeof input['cloudflare'] === 'object' ? input['cloudflare'] as Record<string, unknown> : {};
   const provider = input['provider'];
+  const reservedDomain = stringValue(ngrok['reservedDomain']);
+  const rawMode = ngrok['domainMode'];
+  const domainMode: NgrokDomainMode = rawMode === 'reserved' || rawMode === 'random'
+    ? rawMode
+    : reservedDomain ? 'reserved' : 'random';
   return {
     provider: provider === 'ngrok' || provider === 'cloudflare' ? provider : 'external',
     ngrok: {
-      executablePath: stringValue(ngrok['executablePath']),
-      reservedDomain: stringValue(ngrok['reservedDomain']),
+      domainMode,
+      reservedDomain,
     },
     cloudflare: {
       executablePath: stringValue(cloudflare['executablePath']),
-      accountId: stringValue(cloudflare['accountId']),
-      zoneId: stringValue(cloudflare['zoneId']),
-      hostname: stringValue(cloudflare['hostname']),
-      tunnelName: stringValue(cloudflare['tunnelName']) || 'mcp-io',
-      tunnelId: stringValue(cloudflare['tunnelId']),
-      dnsRecordId: stringValue(cloudflare['dnsRecordId']),
     },
   };
+}
+
+export function normalizeNgrokReservedDomain(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  const candidate = trimmed.includes('://') ? trimmed : `https://${trimmed}`;
+  return validateHttpsOrigin(candidate);
 }
 
 export function validateTunnelSettings(settings: TunnelSettings): void {
   if (!['external', 'ngrok', 'cloudflare'].includes(settings.provider)) throw new Error('Select a supported tunnel provider.');
   if (settings.provider === 'ngrok') {
-    validateExecutablePath(settings.ngrok.executablePath, 'ngrok');
-    if (settings.ngrok.reservedDomain.trim()) validateHttpsOrigin(settings.ngrok.reservedDomain.trim());
+    if (settings.ngrok.domainMode !== 'random' && settings.ngrok.domainMode !== 'reserved') {
+      throw new Error('Select either Random URL or Reserved domain for ngrok.');
+    }
+    if (settings.ngrok.domainMode === 'reserved') {
+      if (!settings.ngrok.reservedDomain.trim()) throw new Error('Enter a reserved HTTPS domain or switch ngrok to Random URL.');
+      normalizeNgrokReservedDomain(settings.ngrok.reservedDomain);
+    }
     return;
   }
   if (settings.provider !== 'cloudflare') return;
   validateExecutablePath(settings.cloudflare.executablePath, 'cloudflared');
-  if (!/^[a-f0-9]{32}$/i.test(settings.cloudflare.accountId.trim())) throw new Error('Cloudflare Account ID must be a 32-character hexadecimal ID.');
-  if (!/^[a-f0-9]{32}$/i.test(settings.cloudflare.zoneId.trim())) throw new Error('Cloudflare Zone ID must be a 32-character hexadecimal ID.');
-  validateHostname(settings.cloudflare.hostname);
-  if (!settings.cloudflare.tunnelName.trim() || settings.cloudflare.tunnelName.length > 64 || /[\r\n\0]/.test(settings.cloudflare.tunnelName)) {
-    throw new Error('Cloudflare tunnel name must contain 1–64 characters.');
-  }
-  if (settings.cloudflare.tunnelId && !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(settings.cloudflare.tunnelId)) {
-    throw new Error('Saved Cloudflare tunnel ID is invalid.');
-  }
-  if (settings.cloudflare.dnsRecordId && (settings.cloudflare.dnsRecordId.length > 128 || /[\r\n\0]/.test(settings.cloudflare.dnsRecordId))) {
-    throw new Error('Saved Cloudflare DNS record ID is invalid.');
-  }
 }
 
 function validateExecutablePath(value: string, provider: string): void {

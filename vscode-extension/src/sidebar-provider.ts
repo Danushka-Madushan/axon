@@ -28,7 +28,7 @@ export interface SidebarState {
     readonly settings: TunnelSettings;
     readonly snapshot: TunnelSnapshot;
     readonly cli: { readonly installed: boolean | null; readonly executablePath: string | null; readonly version: string | null; readonly error: string | null; readonly installGuideUrl: string | null };
-    readonly credentials: { readonly ngrok: boolean; readonly cloudflareApi: boolean; readonly cloudflareTunnel: boolean };
+    readonly credentials: { readonly ngrok: boolean };
   };
   readonly approvals: readonly PendingApprovalSnapshot[];
 }
@@ -44,8 +44,8 @@ export interface SidebarActions {
   saveSettings(settings: SidebarSettings): Promise<void>;
   saveTunnelSettings(settings: TunnelSettings): Promise<void>;
   selectTunnelProvider(provider: 'external' | 'ngrok' | 'cloudflare'): Promise<void>;
-  requestTunnelCredential(provider: 'ngrok' | 'cloudflare'): Promise<boolean>;
-  removeTunnelCredential(provider: 'ngrok' | 'cloudflare'): Promise<void>;
+  requestTunnelCredential(provider: 'ngrok'): Promise<boolean>;
+  removeTunnelCredential(provider: 'ngrok'): Promise<void>;
   checkTunnelCli(): Promise<void>;
   checkTunnelConfiguration(): Promise<void>;
   resolveApproval(id: string, approved: boolean): boolean;
@@ -138,10 +138,6 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
             await this.actions.removeTunnelCredential('ngrok');
             this.sendNotice('ngrok credential removed.');
           }
-          else if (message.action === 'removeCloudflareCredential') {
-            await this.actions.removeTunnelCredential('cloudflare');
-            this.sendNotice('Cloudflare API credential removed.');
-          }
           break;
         case 'approval':
           if (typeof message.id === 'string' && message.id.length <= 64 && typeof message.approved === 'boolean') {
@@ -184,11 +180,11 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
           }
           break;
         case 'requestTunnelCredential':
-          if (message.provider !== 'ngrok' && message.provider !== 'cloudflare') {
-            this.sendError('Select a supported tunnel provider first.');
+          if (message.provider !== 'ngrok') {
+            this.sendError('Only ngrok requires a token.');
             return;
           }
-          if (await this.actions.requestTunnelCredential(message.provider)) {
+          if (await this.actions.requestTunnelCredential('ngrok')) {
             this.sendNotice('Credential saved securely in VS Code. The secret is not sent through the webview.');
           }
           break;
@@ -370,7 +366,6 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
           <div id="tunnel-cli-status" class="status-line">Checking provider CLI…</div>
           <button id="tunnel-install-guide" class="text-button inline-link" type="button" data-action="openTunnelInstallGuide" hidden>Install guide</button>
         </div>
-        <div id="tunnel-last-connected" class="field-hint" hidden></div>
       </div>
       <div class="actions">
         <button id="check-tunnel-configuration" class="secondary" type="button" data-action="checkTunnelConfiguration">Check setup</button>
@@ -394,19 +389,6 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
       </div>
     </article>
 
-    <article id="cloudflare-credential-card" class="card credential-card" hidden>
-      <div class="card-head">
-        <span class="card-label">Cloudflare API token</span>
-        <span id="cloudflare-credential-badge" class="badge muted">Not saved</span>
-      </div>
-      <span id="cloudflare-connector-status" class="field-hint">Connector token auto-created.</span>
-      <span class="field-hint">Scopes: Tunnel Write, DNS Read/Write.</span>
-      <div class="actions">
-        <button class="primary" type="button" data-action="saveCloudflareCredential">Configure</button>
-        <button class="danger" type="button" data-action="removeCloudflareCredential">Remove</button>
-      </div>
-    </article>
-
     <form id="connection-form" class="card form-card">
       <div id="external-url-field" class="field">
         <label for="connection-public-url">Public HTTPS URL</label>
@@ -415,38 +397,32 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
 
       <div id="ngrok-fields" hidden>
         <div class="field">
-          <label for="ngrok-domain">Reserved domain <span class="optional-tag">optional</span></label>
-          <input id="ngrok-domain" class="connection-value" type="url" inputmode="url" spellcheck="false" placeholder="https://your-domain.ngrok.app">
-        </div>
-        <details class="inline-advanced">
-          <summary><span><strong>Advanced</strong><small>Executable path</small></span></summary>
-          <div class="field">
-            <label for="ngrok-executable">ngrok executable</label>
-            <input id="ngrok-executable" class="connection-value" type="text" spellcheck="false" placeholder="PATH">
+          <span class="field-label" id="ngrok-domain-mode-label">Domain mode</span>
+          <div class="segmented segmented-two" role="radiogroup" aria-labelledby="ngrok-domain-mode-label">
+            <button class="segment active" type="button" role="radio" aria-checked="true" data-domain-mode-choice="random">
+              <svg class="provider-icon" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M24 21V9h-2v14h8v-2zm-4-6v-4c0-1.103-.897-2-2-2h-6v14h2v-6h1.48l2.335 6h2.145l-2.333-6H18c1.103 0 2-.897 2-2m-6-4h4v4h-4zM8 23H4c-1.103 0-2-.897-2-2V9h2v12h4V9h2v12c0 1.103-.897 2-2 2"/></svg>
+              <span>Default</span>
+              <span class="provider-radio" aria-hidden="true"></span>
+            </button>
+            <button class="segment" type="button" role="radio" aria-checked="false" data-domain-mode-choice="reserved">
+              <svg class="provider-icon" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M30 11h-5v10h2v-3h3a2.003 2.003 0 0 0 2-2v-3a2 2 0 0 0-2-2m-3 5v-3h3l.001 3Zm-17-3h2v8h2v-8h2v-2h-6zm13-2h-6v2h2v8h2v-8h2zM6 11v4H3v-4H1v10h2v-4h3v4h2V11z"/></svg>
+              <span>Managed</span>
+              <span class="provider-radio" aria-hidden="true"></span>
+            </button>
           </div>
-        </details>
+          <select id="ngrok-domain-mode" class="sr-only" aria-hidden="true" tabindex="-1">
+            <option value="random">Default</option>
+            <option value="reserved">Managed</option>
+          </select>
+        </div>
+        <div id="ngrok-reserved-domain-field" class="field" hidden>
+          <label for="ngrok-domain">Managed Domain</label>
+          <input id="ngrok-domain" class="connection-value" type="text" inputmode="url" spellcheck="false" placeholder="your-domain.ngrok.app">
+        </div>
       </div>
 
       <div id="cloudflare-fields" hidden>
-        <div class="field">
-          <label for="cloudflare-hostname">Public hostname</label>
-          <input id="cloudflare-hostname" class="connection-value" type="text" spellcheck="false" placeholder="mcp.example.com">
-        </div>
-        <div class="field-grid">
-          <div class="field">
-            <label for="cloudflare-account">Account ID</label>
-            <input id="cloudflare-account" class="connection-value" type="text" spellcheck="false" autocomplete="off" placeholder="Account ID">
-          </div>
-          <div class="field">
-            <label for="cloudflare-zone">Zone ID</label>
-            <input id="cloudflare-zone" class="connection-value" type="text" spellcheck="false" autocomplete="off" placeholder="Zone ID">
-          </div>
-        </div>
-        <div class="field">
-          <label for="cloudflare-tunnel-name">Tunnel name</label>
-          <input id="cloudflare-tunnel-name" class="connection-value" type="text" spellcheck="false" value="mcp-io" placeholder="mcp-io">
-          <span id="cloudflare-tunnel-id" class="field-hint">Auto-created on start.</span>
-        </div>
+        <span class="field-hint">Quick Tunnel creates a temporary URL on each start. Use Manual for a fixed domain.</span>
         <details class="inline-advanced">
           <summary><span><strong>Advanced</strong><small>Executable path</small></span></summary>
           <div class="field">
@@ -523,10 +499,11 @@ function isTunnelSettings(value: unknown): value is TunnelSettings {
   if (!ngrok || typeof ngrok !== 'object' || !cloudflare || typeof cloudflare !== 'object') return false;
   const ngrokSettings = ngrok as Record<string, unknown>;
   const cloudflareSettings = cloudflare as Record<string, unknown>;
-  const ngrokValues = ['executablePath', 'reservedDomain'];
-  const cloudflareValues = ['executablePath', 'accountId', 'zoneId', 'hostname', 'tunnelName', 'tunnelId', 'dnsRecordId'];
-  return ngrokValues.every((key) => typeof ngrokSettings[key] === 'string' && ngrokSettings[key].length <= 1024)
-    && cloudflareValues.every((key) => typeof cloudflareSettings[key] === 'string' && cloudflareSettings[key].length <= 1024);
+  return (ngrokSettings['domainMode'] === 'random' || ngrokSettings['domainMode'] === 'reserved')
+    && typeof ngrokSettings['reservedDomain'] === 'string'
+    && ngrokSettings['reservedDomain'].length <= 1024
+    && typeof cloudflareSettings['executablePath'] === 'string'
+    && cloudflareSettings['executablePath'].length <= 1024;
 }
 
 function isSidebarSettings(value: unknown): value is SidebarSettings {
