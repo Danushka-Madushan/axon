@@ -7,7 +7,7 @@ import {
   parseConfig,
   startHttpServer,
 } from 'mcp-io';
-import type { HttpAppResult, RuntimeLogger } from 'mcp-io';
+import type { HttpAppResult, RuntimeLogEvent, RuntimeLogger } from 'mcp-io';
 import { ExtensionApprovalProvider } from './approval-provider.js';
 import { detectCli, detectCloudflaredCli, CLOUDFLARED_INSTALL_GUIDE_URL } from './tunnel/cli-detector.js';
 import { TunnelCredentials } from './tunnel/credentials.js';
@@ -67,7 +67,7 @@ let tunnelCredentialRevision = { ngrok: 0, cloudflare: 0 };
 let tunnelActionPromise: Promise<void> | undefined;
 let tunnelHealthTimer: NodeJS.Timeout | undefined;
 
-const runtimeLogger: RuntimeLogger = (event) => {
+const runtimeLogger: RuntimeLogger = (event: RuntimeLogEvent): void => {
   const channel = outputChannel;
   if (!channel) return;
   const line = `[${event.source.toUpperCase()}] ${event.message}`;
@@ -184,7 +184,7 @@ async function createTunnelManager(
       ...(settings.ngrok.executablePath ? { customPath: settings.ngrok.executablePath } : {}),
     });
     if (!detection.installed || !detection.executablePath) {
-      throw new Error(`ngrok CLI was not found on the VS Code extension host. Install it from https://ngrok.com/download and select Check CLI. ${detection.error ?? ''}`.trim());
+      throw new Error(`ngrok CLI was not found. Install it from https://ngrok.com/download and select Check CLI. ${detection.error ?? ''}`.trim());
     }
     provider = new NgrokProvider({
       executablePath: detection.executablePath,
@@ -200,7 +200,7 @@ async function createTunnelManager(
       ? { customPath: settings.cloudflare.executablePath }
       : {});
     if (!detection.installed || !detection.executablePath) {
-      throw new Error(`cloudflared CLI was not found on the VS Code extension host. Install it from ${CLOUDFLARED_INSTALL_GUIDE_URL} and select Check CLI. ${detection.error ?? ''}`.trim());
+      throw new Error(`cloudflared CLI was not found. Install it from ${CLOUDFLARED_INSTALL_GUIDE_URL} and select Check CLI. ${detection.error ?? ''}`.trim());
     }
     provider = new CloudflareTunnelProvider({
       executablePath: detection.executablePath,
@@ -256,14 +256,16 @@ async function createTunnelManager(
 async function checkTunnelConfiguration(context: vscode.ExtensionContext): Promise<void> {
   await refreshTunnelCredentialState(context);
   const settings = readTunnelSettings(context);
+  if (settings.provider !== 'external') {
+    await refreshTunnelCliState(context);
+    if (!tunnelCliState.installed) throw new Error(tunnelCliState.error || 'The selected tunnel CLI is not installed.');
+  }
   validateTunnelSettings(settings);
   if (settings.provider === 'external') {
-    if (!readSidebarSettings().publicUrl) throw new Error('Enter the public HTTPS origin for External / Manual mode.');
-    logExtension('info', 'External / Manual configuration is valid. MCP-IO will not manage the external tunnel process.');
+    if (!readSidebarSettings().publicUrl) throw new Error('Enter the public HTTPS origin for Manual mode.');
+    logExtension('info', 'Manual mode configuration is valid.');
     return;
   }
-  await refreshTunnelCliState(context);
-  if (!tunnelCliState.installed) throw new Error(tunnelCliState.error || 'The selected tunnel CLI is not installed.');
   if (settings.provider === 'ngrok') {
     if (!tunnelCredentialState.ngrok) throw new Error('Save an ngrok Authtoken before starting the tunnel.');
     logExtension('info', 'ngrok CLI and saved credential are present. The account token will be validated when the tunnel starts.');
@@ -436,7 +438,7 @@ async function startMcpIo(context: vscode.ExtensionContext): Promise<void> {
       if (tunnelSettings.provider !== 'external') {
         logExtension('info', `${tunnelSettings.provider} tunnel connected and forwarding to http://127.0.0.1:${config.port}.`);
       } else {
-        logExtension('info', 'External / Manual mode selected; MCP-IO does not manage the external tunnel process.');
+        logExtension('info', 'Manual mode active.');
       }
       revealMcpIoOutput();
     } catch (error) {
@@ -767,6 +769,16 @@ async function saveSidebarSettings(next: SidebarSettings): Promise<void> {
   logExtension('info', `Settings updated: ${changedKeys.join(', ')}.`);
 }
 
+async function selectTunnelProvider(context: vscode.ExtensionContext, provider: 'external' | 'ngrok' | 'cloudflare'): Promise<void> {
+  if (starting) throw new Error('Wait for MCP-IO startup to finish before changing the provider.');
+  const current = readTunnelSettings(context);
+  await context.globalState.update(TUNNEL_SETTINGS_KEY, { ...current, provider });
+  tunnelRuntimeSnapshot = undefined;
+  await refreshTunnelCliState(context);
+  await refreshTunnelCredentialState(context);
+  logExtension('info', `Tunnel provider selected: ${provider}.`);
+}
+
 async function saveTunnelSettings(context: vscode.ExtensionContext, next: TunnelSettings): Promise<void> {
   if (starting) throw new Error('Wait for MCP-IO startup to finish before changing tunnel settings.');
   validateTunnelSettings(next);
@@ -861,6 +873,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     restartTunnel: () => restartTunnel(context),
     saveSettings: saveSidebarSettings,
     saveTunnelSettings: (settings) => saveTunnelSettings(context, settings),
+    selectTunnelProvider: (provider) => selectTunnelProvider(context, provider),
     requestTunnelCredential: (provider) => requestTunnelCredential(context, provider),
     removeTunnelCredential: (provider) => removeTunnelCredential(context, provider),
     checkTunnelCli: () => checkTunnelCli(context),

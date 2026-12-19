@@ -43,6 +43,7 @@ export interface SidebarActions {
   restartTunnel(): Promise<void>;
   saveSettings(settings: SidebarSettings): Promise<void>;
   saveTunnelSettings(settings: TunnelSettings): Promise<void>;
+  selectTunnelProvider(provider: 'external' | 'ngrok' | 'cloudflare'): Promise<void>;
   requestTunnelCredential(provider: 'ngrok' | 'cloudflare'): Promise<boolean>;
   removeTunnelCredential(provider: 'ngrok' | 'cloudflare'): Promise<void>;
   checkTunnelCli(): Promise<void>;
@@ -149,13 +150,21 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
             }
           }
           break;
+        case 'selectProvider':
+          if (message.provider !== 'external' && message.provider !== 'ngrok' && message.provider !== 'cloudflare') {
+            this.sendError('Select a supported provider first.');
+            return;
+          }
+          await this.actions.selectTunnelProvider(message.provider);
+          this.sendNotice(`Provider switched to ${message.provider === 'cloudflare' ? 'Cloudflare' : message.provider === 'ngrok' ? 'ngrok' : 'Manual'}.`);
+          break;
         case 'saveTunnelSettings':
           if (!isTunnelSettings(message.tunnelSettings)) {
             this.sendError('Tunnel settings were invalid. Review the provider fields and try again.');
             return;
           }
           await this.actions.saveTunnelSettings(message.tunnelSettings);
-          this.sendNotice('Tunnel settings saved. Restart MCP-IO to apply provider changes.');
+          this.sendWarning('Tunnel settings saved. Restart MCP-IO to apply provider changes.');
           break;
         case 'saveConnection':
           if (!isSidebarSettings(message.settings) || !isTunnelSettings(message.tunnelSettings)) {
@@ -167,8 +176,11 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
             const serverRunning = state.server.status !== 'stopped';
             await this.actions.saveTunnelSettings(message.tunnelSettings);
             await this.actions.saveSettings(message.settings);
-            const restart = serverRunning ? ' Restart MCP-IO to apply changes.' : '';
-            this.sendNotice(`Connection saved.${restart}`);
+            if (serverRunning) {
+              this.sendWarning('Connection saved. Restart MCP-IO to apply changes.');
+            } else {
+              this.sendNotice('Connection saved.');
+            }
           }
           break;
         case 'requestTunnelCredential':
@@ -192,8 +204,12 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
             const connectionChanged = message.settings.port !== previous.port
               || message.settings.publicUrl !== previous.publicUrl;
             await this.actions.saveSettings(message.settings);
-            const restart = serverRunning ? ' Restart the server to apply changes.' : '';
-            this.sendNotice(`${connectionChanged ? 'Connection saved.' : 'Settings saved.'}${restart}`);
+            const label = connectionChanged ? 'Connection saved.' : 'Settings saved.';
+            if (serverRunning) {
+              this.sendWarning(`${label} Restart the server to apply changes.`);
+            } else {
+              this.sendNotice(label);
+            }
           }
           break;
         default:
@@ -225,7 +241,7 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
 
   private async openTunnelInstallGuide(): Promise<void> {
     const url = this.actions.getState().tunnel.cli.installGuideUrl;
-    if (!url) throw new Error('No installation guide is available for External / Manual mode.');
+    if (!url) throw new Error('No installation guide is available for Manual mode.');
     const parsed = new URL(url);
     if (parsed.protocol !== 'https:') throw new Error('Only an official HTTPS installation guide can be opened.');
     await vscode.env.openExternal(vscode.Uri.parse(parsed.toString()));
@@ -243,6 +259,10 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
 
   private sendError(message: string, action?: string): void {
     void this.view?.webview.postMessage({ type: 'error', message, ...(action ? { action } : {}) });
+  }
+
+  private sendWarning(message: string): void {
+    void this.view?.webview.postMessage({ type: 'warning', message });
   }
 
   private sendNotice(message: string): void {
@@ -264,24 +284,40 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
 </head>
 <body>
   <nav class="tabs" role="tablist" aria-label="MCP-IO navigation">
-    <button class="tab active" id="tab-overview" type="button" role="tab" aria-selected="true" aria-controls="page-overview" data-tab="overview">Home</button>
-    <button class="tab" id="tab-connections" type="button" role="tab" aria-selected="false" aria-controls="page-connections" data-tab="connections">Connection</button>
-    <button class="tab" id="tab-approvals" type="button" role="tab" aria-selected="false" aria-controls="page-approvals" data-tab="approvals">Approvals<span id="approval-count" class="tab-count" hidden></span></button>
-    <button class="tab" id="tab-settings" type="button" role="tab" aria-selected="false" aria-controls="page-settings" data-tab="settings">Settings</button>
+    <button class="tab active" id="tab-overview" type="button" role="tab" aria-selected="true" aria-controls="page-overview" aria-label="Home" title="Home" data-tab="overview">
+      <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><path d="M9 17.25a.75.75 0 0 0 0 1.5h6a.75.75 0 0 0 0-1.5z"/><path fill-rule="evenodd" d="M12 1.25c-.708 0-1.351.203-2.05.542c-.674.328-1.454.812-2.427 1.416L5.456 4.491c-.92.572-1.659 1.03-2.227 1.465c-.589.45-1.041.91-1.368 1.507c-.326.595-.472 1.229-.543 1.978c-.068.725-.068 1.613-.068 2.726v1.613c0 1.904 0 3.407.153 4.582c.156 1.205.486 2.178 1.23 2.947c.747.773 1.697 1.119 2.875 1.282c1.14.159 2.598.159 4.434.159h4.116c1.836 0 3.294 0 4.434-.159c1.177-.163 2.128-.509 2.876-1.282c.743-.769 1.073-1.742 1.23-2.947c.152-1.175.152-2.678.152-4.582v-1.613c0-1.113 0-2-.068-2.726c-.07-.75-.217-1.383-.543-1.978c-.327-.597-.78-1.056-1.368-1.507c-.568-.436-1.306-.893-2.227-1.465l-2.067-1.283c-.973-.604-1.753-1.088-2.428-1.416c-.697-.34-1.34-.542-2.049-.542M8.28 4.504c1.015-.63 1.73-1.072 2.327-1.363c.581-.283.993-.391 1.393-.391s.812.108 1.393.391c.598.29 1.312.733 2.327 1.363l2 1.241c.961.597 1.636 1.016 2.14 1.402c.489.375.77.684.963 1.036c.193.353.306.766.365 1.398c.061.648.062 1.465.062 2.623v1.521c0 1.97-.002 3.376-.14 4.443c-.136 1.048-.393 1.656-.82 2.099c-.425.439-1.003.7-2.004.839c-1.026.142-2.379.144-4.286.144h-4c-1.908 0-3.26-.002-4.286-.144c-1.001-.14-1.579-.4-2.003-.84c-.428-.442-.685-1.05-.82-2.098c-.14-1.067-.141-2.472-.141-4.443v-1.521c0-1.158 0-1.975.062-2.623c.059-.632.172-1.045.365-1.398c.193-.352.474-.661.964-1.036c.503-.386 1.178-.805 2.139-1.402z" clip-rule="evenodd"/></g></svg>
+    </button>
+    <button class="tab" id="tab-connections" type="button" role="tab" aria-selected="false" aria-controls="page-connections" aria-label="Connection" title="Connection" data-tab="connections">
+      <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12 1.25a7.114 7.114 0 0 0-7.106 6.785a4.388 4.388 0 0 0 .86 8.709h5.496v2.634a2.26 2.26 0 0 0-1.372 1.372H5a.75.75 0 0 0 0 1.5h4.878a2.25 2.25 0 0 0 4.244 0H19a.75.75 0 0 0 0-1.5h-4.878a2.26 2.26 0 0 0-1.372-1.372v-2.634h4.583l.122.001a5.295 5.295 0 0 0 1.364-10.413A7.12 7.12 0 0 0 12 1.25M6.386 8.364A5.614 5.614 0 0 1 17.478 7.13a.75.75 0 0 0 .608.576a3.797 3.797 0 0 1-.726 7.538H5.722l-.086.001a2.886 2.886 0 0 1 0-5.773h.01a.75.75 0 0 0 .75-.791a6 6 0 0 1-.01-.317M12 20.75a.75.75 0 1 1 0 1.5a.75.75 0 0 1 0-1.5" clip-rule="evenodd"/></svg>
+    </button>
+    <button class="tab" id="tab-approvals" type="button" role="tab" aria-selected="false" aria-controls="page-approvals" aria-label="Approvals" title="Approvals" data-tab="approvals">
+      <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M7.263 3.259A2.25 2.25 0 0 1 9.5 1.25h5a2.25 2.25 0 0 1 2.237 2.009c.763.015 1.423.055 1.987.158c.758.14 1.403.405 1.928.93c.602.602.86 1.36.982 2.26c.116.866.116 1.969.116 3.336v6.11c0 1.368 0 2.47-.116 3.337c-.122.9-.38 1.658-.982 2.26s-1.36.86-2.26.982c-.867.116-1.97.116-3.337.116h-6.11c-1.367 0-2.47 0-3.337-.116c-.9-.121-1.658-.38-2.26-.982s-.86-1.36-.981-2.26c-.117-.867-.117-1.97-.117-3.337v-6.11c0-1.367 0-2.47.117-3.336c.12-.9.38-1.658.981-2.26c.525-.525 1.17-.79 1.928-.93c.564-.103 1.224-.143 1.987-.158m.002 1.5c-.718.015-1.272.052-1.718.134c-.566.104-.895.27-1.138.514c-.277.277-.457.666-.556 1.4c-.101.755-.103 1.756-.103 3.191v6c0 1.436.002 2.437.103 3.192c.099.734.28 1.122.556 1.4c.277.276.665.457 1.4.555c.754.102 1.756.103 3.191.103h6c1.435 0 2.436-.001 3.192-.103c.734-.098 1.122-.279 1.399-.556c.277-.276.457-.665.556-1.399c.101-.755.103-1.756.103-3.192v-6c0-1.435-.002-2.436-.103-3.192c-.099-.733-.28-1.122-.556-1.399c-.244-.243-.572-.41-1.138-.514c-.446-.082-1-.119-1.718-.134A2.25 2.25 0 0 1 14.5 6.75h-5a2.25 2.25 0 0 1-2.235-1.99M9.5 2.75a.75.75 0 0 0-.75.75v1c0 .414.336.75.75.75h5a.75.75 0 0 0 .75-.75v-1a.75.75 0 0 0-.75-.75zm6.048 7.738a.75.75 0 0 1-.036 1.06l-4.286 4a.75.75 0 0 1-1.024 0l-1.714-1.6a.75.75 0 1 1 1.024-1.096l1.202 1.122l3.774-3.522a.75.75 0 0 1 1.06.036" clip-rule="evenodd"/></svg>
+      <span id="approval-count" class="tab-count" hidden></span>
+    </button>
+    <button class="tab" id="tab-settings" type="button" role="tab" aria-selected="false" aria-controls="page-settings" aria-label="Settings" title="Settings" data-tab="settings">
+      <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path d="M3 9.11v5.77C3 17 3 17 5 18.35l5.5 3.18c.83.48 2.18.48 3 0l5.5-3.18c2-1.35 2-1.35 2-3.46V9.11C21 7 21 7 19 5.65l-5.5-3.18c-.82-.48-2.17-.48-3 0L5 5.65C3 7 3 7 3 9.11"/><path d="M12 15a3 3 0 1 0 0-6a3 3 0 0 0 0 6"/></g></svg>
+    </button>
   </nav>
   <div id="notice" class="notice" role="status" aria-live="polite"></div>
 
   <section class="page active" id="page-overview" role="tabpanel" aria-labelledby="tab-overview" data-page="overview">
     <article class="card">
       <span id="server-status" class="status-pill stopped">Server stopped</span>
-      <div class="workspace-row"><span>Tunnel:</span><strong id="tunnel-overview-status" class="workspace">Not configured</strong></div>
+      <div class="workspace-row"><span>Provider:</span><strong id="tunnel-overview-status" class="workspace">Not configured</strong></div>
       <div class="workspace-row"><span>Workspace:</span><strong id="workspace" class="workspace">No workspace selected</strong></div>
-      <button id="start-button" class="primary wide" type="button" data-action="start">Start server</button>
+      <button id="start-button" class="primary wide" type="button" data-action="start">Start MCP server</button>
+      <div id="home-connection-error" class="inline-status-error" hidden></div>
       <button id="stop-button" class="secondary wide" type="button" data-action="stop" hidden>Stop server</button>
       <button id="restart-button" class="secondary wide" type="button" data-action="restart" hidden>Restart server</button>
     </article>
-    <div id="restart-notice" class="alert" hidden>Restart the server to apply your saved changes.</div>
-    <button id="approval-banner" class="alert" type="button" data-tab-target="approvals" hidden></button>
+    <div id="restart-notice" class="alert" hidden>Restart server to apply changes.</div>
+    <button id="approval-banner" class="approval-alert" type="button" data-tab-target="approvals" hidden>
+      <span class="approval-alert-copy">
+        <strong id="approval-banner-title">Approval needed</strong>
+        <span id="approval-banner-detail"></span>
+      </span>
+      <span class="approval-alert-action">Review</span>
+    </button>
     <article class="card remote-card">
       <div class="card-head"><span class="card-label">Remote MCP endpoint</span><button id="open-public-button" class="text-button" type="button" data-action="openPublic" hidden>Open</button></div>
       <div id="public-endpoint" class="endpoint muted">Not set up yet</div>
@@ -306,28 +342,41 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
     </div>
 
     <div class="segmented" role="radiogroup" aria-label="Tunnel provider">
-      <button class="segment active" type="button" role="radio" aria-checked="true" data-provider-choice="external">Manual</button>
-      <button class="segment" type="button" role="radio" aria-checked="false" data-provider-choice="ngrok">ngrok</button>
-      <button class="segment" type="button" role="radio" aria-checked="false" data-provider-choice="cloudflare">cloudflared</button>
+      <button class="segment active" type="button" role="radio" aria-checked="true" data-provider-choice="external">
+        <svg class="provider-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M2.69 6a3.33 3.33 0 1 1 6.66 0a3.33 3.33 0 0 1-6.66 0m11.97 0a3.33 3.33 0 1 1 6.65 0a3.33 3.33 0 0 1-6.65 0M2.69 18a3.33 3.33 0 1 1 6.66 0a3.33 3.33 0 0 1-6.66 0m11.96 0a3.33 3.33 0 1 1 6.67 0a3.33 3.33 0 0 1-6.67 0"/><path fill="currentColor" d="M2.69 6a3.3 3.3 0 0 0 3.33 3.33A3.33 3.33 0 1 0 2.69 6m11.97 0a3.3 3.3 0 0 0 3.33 3.32a3.33 3.33 0 1 0-3.33-3.33M2.69 18a3.3 3.3 0 0 0 3.33 3.33A3.33 3.33 0 1 0 2.69 18m11.96 0a3.3 3.3 0 0 0 3.33 3.34A3.33 3.33 0 1 0 14.65 18" opacity=".2"/><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="m8.47 15.53l7.05-7.06"/></g></svg>
+        <span>Manual</span>
+        <span class="provider-radio" aria-hidden="true"></span>
+      </button>
+      <button class="segment" type="button" role="radio" aria-checked="false" data-provider-choice="ngrok">
+        <svg class="provider-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.951 7.598v6.713h1.463v-1.69l1.61 1.69H24v-.08l-2.123-2.153l2.002-1.846v-.07H21.95l-1.537 1.496v-4.06zm-2.93 2.41a2.63 2.63 0 0 0-1.787.635a2.05 2.05 0 0 0-.703 1.556c-.002.75.311 1.287.7 1.643c.526.478 1.221.626 1.767.623c.666 0 1.34-.195 1.805-.62c.521-.483.713-1.029.713-1.607c0-.73-.31-1.247-.71-1.603c-.553-.475-1.202-.628-1.785-.627m-9.062.039c-1.188-.005-2.1.977-2.104 2.25c-.004 1.296.908 2.108 2.032 2.096c.664.002.983-.244 1.308-.541v1.193h-1.37l-1.03 1.158v.2H9.66v-6.24H8.195v.435c-.381-.408-.772-.542-1.236-.551m-4.805.11l-.691.786v-.771H0v4.15h1.463v-2.799c.547.002 1.023-.002 1.49-.003v2.802h1.465v-2.595c-.004-.547-.1-.819-.307-1.061a1.43 1.43 0 0 0-.914-.51zm8.114.005v4.15h1.468l.002-2.779h1.065l1.164-1.314v-.057h-1.598l-.635.715v-.715zm-2.946 1.115c.504 0 .96.444.948.948a.956.956 0 0 1-.948.945c-.523 0-.931-.403-.947-.945c-.002-.52.443-.94.947-.948m8.703.001c.525 0 .94.434.944.95c-.027.544-.42.95-.944.95s-.934-.417-.95-.95a.955.955 0 0 1 .95-.95"/></svg>
+        <span>ngrok</span>
+        <span class="provider-radio" aria-hidden="true"></span>
+      </button>
+      <button class="segment" type="button" role="radio" aria-checked="false" data-provider-choice="cloudflare">
+        <svg class="provider-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.509 16.845c.147-.507.09-.971-.155-1.316c-.225-.316-.605-.499-1.062-.52l-8.66-.113a.16.16 0 0 1-.133-.07a.2.2 0 0 1-.02-.156a.24.24 0 0 1 .203-.156l8.736-.113c1.035-.049 2.16-.886 2.554-1.913l.499-1.302a.27.27 0 0 0 .014-.168a5.689 5.689 0 0 0-10.937-.584a2.58 2.58 0 0 0-1.794-.498a2.56 2.56 0 0 0-2.223 3.18A3.634 3.634 0 0 0 0 16.751q.002.264.035.527a.174.174 0 0 0 .17.148h15.98a.22.22 0 0 0 .204-.155zm2.757-5.564c-.077 0-.161 0-.239.011c-.056 0-.105.042-.127.098l-.337 1.174c-.148.507-.092.971.154 1.317c.225.316.605.498 1.062.52l1.844.113c.056 0 .105.026.133.07a.2.2 0 0 1 .021.156a.24.24 0 0 1-.204.156l-1.92.112c-1.042.049-2.159.887-2.553 1.914l-.141.358c-.028.072.021.142.099.142h6.597a.174.174 0 0 0 .17-.126a5 5 0 0 0 .175-1.28a4.74 4.74 0 0 0-4.734-4.727"/></svg>
+        <span>Cloudflare</span>
+        <span class="provider-radio" aria-hidden="true"></span>
+      </button>
     </div>
     <select id="tunnel-provider" class="sr-only" aria-hidden="true" tabindex="-1">
-      <option value="external">External / Manual</option>
+      <option value="external">Manual</option>
       <option value="ngrok">ngrok</option>
-      <option value="cloudflare">Cloudflare Tunnel</option>
+      <option value="cloudflare">Cloudflare</option>
     </select>
 
     <article class="card status-card">
-      <div class="status-meta">
-        <div id="tunnel-cli-status" class="status-line">Checking provider CLI…</div>
+      <div id="tunnel-status-meta" class="status-meta">
+        <div class="status-row-inline">
+          <div id="tunnel-cli-status" class="status-line">Checking provider CLI…</div>
+          <button id="tunnel-install-guide" class="text-button inline-link" type="button" data-action="openTunnelInstallGuide" hidden>Install guide</button>
+        </div>
         <div id="tunnel-last-connected" class="field-hint" hidden></div>
-        <button id="tunnel-install-guide" class="text-button inline-link" type="button" data-action="openTunnelInstallGuide" hidden>Install guide</button>
       </div>
       <div class="actions">
-        <button id="check-tunnel-cli" class="secondary" type="button" data-action="checkTunnelCli">Check CLI</button>
         <button id="check-tunnel-configuration" class="secondary" type="button" data-action="checkTunnelConfiguration">Check setup</button>
       </div>
       <div id="tunnel-controls" class="actions" hidden>
-        <button id="start-tunnel-button" class="primary" type="button" data-action="startTunnel">Start server + tunnel</button>
+        <button id="start-tunnel-button" class="primary" type="button" data-action="startTunnel">Start MCP server</button>
         <button id="stop-tunnel-button" class="danger" type="button" data-action="stopTunnel" hidden>Stop tunnel</button>
         <button id="restart-tunnel-button" class="secondary" type="button" data-action="restartTunnel" hidden>Restart tunnel</button>
       </div>
@@ -339,9 +388,8 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
         <span class="card-label">ngrok Authtoken</span>
         <span id="ngrok-credential-badge" class="badge muted">Not saved</span>
       </div>
-      <span id="ngrok-credential-status" class="field-hint">No Authtoken saved.</span>
       <div class="actions">
-        <button class="primary" type="button" data-action="saveNgrokCredential">Save / Replace</button>
+        <button class="primary" type="button" data-action="saveNgrokCredential">Configure</button>
         <button class="danger" type="button" data-action="removeNgrokCredential">Remove</button>
       </div>
     </article>
@@ -351,11 +399,10 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
         <span class="card-label">Cloudflare API token</span>
         <span id="cloudflare-credential-badge" class="badge muted">Not saved</span>
       </div>
-      <span id="cloudflare-credential-status" class="field-hint">No API token saved.</span>
-      <span id="cloudflare-connector-status" class="field-hint">Connector token is created automatically during provisioning.</span>
-      <span class="field-hint">Requires Tunnel Write, DNS Read, and DNS Write (scoped to the zone).</span>
+      <span id="cloudflare-connector-status" class="field-hint">Connector token auto-created.</span>
+      <span class="field-hint">Scopes: Tunnel Write, DNS Read/Write.</span>
       <div class="actions">
-        <button class="primary" type="button" data-action="saveCloudflareCredential">Save / Replace</button>
+        <button class="primary" type="button" data-action="saveCloudflareCredential">Configure</button>
         <button class="danger" type="button" data-action="removeCloudflareCredential">Remove</button>
       </div>
     </article>
@@ -364,20 +411,18 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
       <div id="external-url-field" class="field">
         <label for="connection-public-url">Public HTTPS URL</label>
         <input id="connection-public-url" class="connection-value" type="url" inputmode="url" placeholder="https://mcp.example.com" spellcheck="false" autocomplete="url">
-        <span class="field-hint">Origin only, without a path (for example, <code>https://mcp.example.com</code>).</span>
       </div>
 
       <div id="ngrok-fields" hidden>
         <div class="field">
           <label for="ngrok-domain">Reserved domain <span class="optional-tag">optional</span></label>
           <input id="ngrok-domain" class="connection-value" type="url" inputmode="url" spellcheck="false" placeholder="https://your-domain.ngrok.app">
-          <span class="field-hint">Leave blank to use your ngrok account's Dev Domain.</span>
         </div>
         <details class="inline-advanced">
-          <summary><span><strong>Advanced</strong><small>Custom executable path</small></span></summary>
+          <summary><span><strong>Advanced</strong><small>Executable path</small></span></summary>
           <div class="field">
-            <label for="ngrok-executable">ngrok executable path</label>
-            <input id="ngrok-executable" class="connection-value" type="text" spellcheck="false" placeholder="Detected from PATH">
+            <label for="ngrok-executable">ngrok executable</label>
+            <input id="ngrok-executable" class="connection-value" type="text" spellcheck="false" placeholder="PATH">
           </div>
         </details>
       </div>
@@ -390,26 +435,25 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
         <div class="field-grid">
           <div class="field">
             <label for="cloudflare-account">Account ID</label>
-            <input id="cloudflare-account" class="connection-value" type="text" spellcheck="false" autocomplete="off" placeholder="Cloudflare Account ID">
+            <input id="cloudflare-account" class="connection-value" type="text" spellcheck="false" autocomplete="off" placeholder="Account ID">
           </div>
           <div class="field">
             <label for="cloudflare-zone">Zone ID</label>
-            <input id="cloudflare-zone" class="connection-value" type="text" spellcheck="false" autocomplete="off" placeholder="Cloudflare Zone ID">
+            <input id="cloudflare-zone" class="connection-value" type="text" spellcheck="false" autocomplete="off" placeholder="Zone ID">
           </div>
         </div>
         <div class="field">
-          <label for="cloudflare-tunnel-name">Dedicated tunnel name</label>
+          <label for="cloudflare-tunnel-name">Tunnel name</label>
           <input id="cloudflare-tunnel-name" class="connection-value" type="text" spellcheck="false" value="mcp-io" placeholder="mcp-io">
-          <span id="cloudflare-tunnel-id" class="field-hint">Tunnel ID will be created during provisioning.</span>
+          <span id="cloudflare-tunnel-id" class="field-hint">Auto-created on start.</span>
         </div>
         <details class="inline-advanced">
-          <summary><span><strong>Advanced</strong><small>Custom executable path</small></span></summary>
+          <summary><span><strong>Advanced</strong><small>Executable path</small></span></summary>
           <div class="field">
-            <label for="cloudflare-executable">cloudflared executable path</label>
-            <input id="cloudflare-executable" class="connection-value" type="text" spellcheck="false" placeholder="Detected from PATH">
+            <label for="cloudflare-executable">cloudflared executable</label>
+            <input id="cloudflare-executable" class="connection-value" type="text" spellcheck="false" placeholder="PATH">
           </div>
         </details>
-        <span class="field-hint">MCP-IO creates a remotely-managed tunnel and keeps it when you stop the server.</span>
       </div>
 
       <div class="field port-field">
@@ -420,13 +464,11 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
       <button id="save-connection-button" class="primary save-button" type="submit">Save connection</button>
     </form>
 
-    <div id="connection-restart-notice" class="inline-warning" hidden>Restart MCP-IO to apply saved provider changes.</div>
+    <div id="connection-restart-notice" class="inline-warning" hidden>Restart server to apply changes.</div>
     <article class="card compact-card">
-      <div class="card-head"><span class="card-label">Local tunnel target</span><button class="text-button" type="button" data-action="copyTarget">Copy</button></div>
+      <div class="card-head"><span class="card-label">Local target</span><button class="text-button" type="button" data-action="copyTarget">Copy</button></div>
       <div id="tunnel-target" class="endpoint">http://127.0.0.1:3000</div>
-      <span class="field-hint">Traffic forwards to this loopback address.</span>
     </article>
-    <p class="page-footnote">Changing providers or hostnames updates the OAuth issuer. Restart MCP-IO and reconnect your client afterward.</p>
   </section>
 
   <section class="page" id="page-approvals" role="tabpanel" aria-labelledby="tab-approvals" data-page="approvals" hidden>
