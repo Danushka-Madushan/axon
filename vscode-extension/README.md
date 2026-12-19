@@ -114,4 +114,4 @@ Tunnel-specific actions are available from the Connections sidebar.
 - Provider tokens are passed through child-process environment variables, never command-line arguments.
 - Process output is bounded and credential-redacted.
 - MCP-IO stops only processes it started. It does not kill unrelated ngrok or cloudflared processes.
-- Cloudflare tunnel and DNS resources are preserved on Stop and extension deactivation. MCP-IO does not silently delete provider-side resources.
+- Cloudflare Quick Tunnel creates no named tunnel or DNS resources; stopping/deactivating MCP-IO stops only its owned `cloudflared` process.

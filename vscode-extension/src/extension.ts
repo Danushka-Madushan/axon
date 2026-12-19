@@ -13,6 +13,7 @@ import { detectCloudflaredCli, CLOUDFLARED_INSTALL_GUIDE_URL } from './tunnel/cl
 import { TunnelCredentials } from './tunnel/credentials.js';
 import { TunnelManager } from './tunnel/manager.js';
 import { waitForPublicOrigin } from './tunnel/public-health.js';
+import { cleanupStartupResources } from './tunnel/startup-cleanup.js';
 import { NgrokProvider } from './tunnel/providers/ngrok.js';
 import { CloudflareTunnelProvider } from './tunnel/providers/cloudflare.js';
 import { normalizeTunnelSettings, TUNNEL_SETTINGS_KEY, validateTunnelSettings } from './tunnel/settings.js';
@@ -367,25 +368,26 @@ async function startMcpIo(context: vscode.ExtensionContext): Promise<void> {
       revealMcpIoOutput();
     } catch (error) {
       logExtension('error', `Server startup failed: ${errorText(error)}`);
-      approvalProvider?.close();
+      const failedSnapshot = tunnelManager?.getSnapshot();
+      await cleanupStartupResources([
+        ...(approvalProvider ? [{ label: 'approval queue', run: () => approvalProvider!.close() }] : []),
+        ...(tunnelManager ? [{ label: 'managed tunnel', run: () => tunnelManager!.stop() }] : []),
+        ...(http ? [{ label: 'HTTP app', run: () => http!.close() }] : []),
+        ...(server ? [{
+          label: 'local HTTP listener',
+          run: () => new Promise<void>((resolvePromise, reject) => {
+            server!.close((closeError) => closeError ? reject(closeError) : resolvePromise());
+          }),
+        }] : []),
+      ], (label, cleanupError) => {
+        logExtension('error', `Startup rollback could not clean up ${label}: ${errorText(cleanupError)}`);
+      });
       if (tunnelManager) {
-        const failedSnapshot = tunnelManager.getSnapshot();
-        await tunnelManager.stop().catch((stopError: unknown) => {
-          logExtension('error', `Tunnel cleanup after startup failure failed: ${errorText(stopError)}`);
-        });
         const stoppedSnapshot = tunnelManager.getSnapshot();
-        tunnelRuntimeSnapshot = failedSnapshot.state === 'failed'
+        tunnelRuntimeSnapshot = failedSnapshot?.state === 'failed'
           ? failedSnapshot
           : { ...stoppedSnapshot, state: 'failed', lastError: errorText(error) };
       }
-      if (http) await http.close().catch((closeError: unknown) => {
-        logExtension('error', `Cleanup after startup failure failed: ${errorText(closeError)}`);
-      });
-      if (server) await new Promise<void>((resolvePromise, reject) => {
-        server?.close((closeError) => closeError ? reject(closeError) : resolvePromise());
-      }).catch((closeError: unknown) => {
-        logExtension('error', `Could not close the failed server listener: ${errorText(closeError)}`);
-      });
       throw error;
     }
   })().finally(() => {
