@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import type { PendingApprovalSnapshot } from './approval-provider.js';
+import { isTurboModeToggleMessage, type PendingApprovalSnapshot } from './approval-provider.js';
 import type { TunnelSettings } from './tunnel/settings.js';
 import type { TunnelSnapshot } from './tunnel/types.js';
 
@@ -22,6 +22,7 @@ export interface SidebarState {
     readonly localEndpoint: string | null;
     readonly publicEndpoint: string | null;
     readonly restartRequired: boolean;
+    readonly turboMode: boolean;
   };
   readonly settings: SidebarSettings;
   readonly tunnel: {
@@ -48,6 +49,7 @@ export interface SidebarActions {
   removeTunnelCredential(provider: 'ngrok'): Promise<void>;
   checkTunnelCli(): Promise<void>;
   checkTunnelConfiguration(): Promise<void>;
+  setTurboMode(enabled: boolean): Promise<boolean>;
   resolveApproval(id: string, approved: boolean): boolean;
 }
 
@@ -56,6 +58,7 @@ interface WebviewMessage {
   readonly action?: unknown;
   readonly id?: unknown;
   readonly approved?: unknown;
+  readonly enabled?: unknown;
   readonly settings?: unknown;
   readonly tunnelSettings?: unknown;
   readonly provider?: unknown;
@@ -143,6 +146,20 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
           if (typeof message.id === 'string' && message.id.length <= 64 && typeof message.approved === 'boolean') {
             if (!this.actions.resolveApproval(message.id, message.approved)) {
               this.sendError('This approval has already expired or was resolved.');
+            }
+          }
+          break;
+        case 'setTurboMode':
+          if (!isTurboModeToggleMessage(message)) {
+            this.sendError('Invalid Turbo Mode request.');
+            return;
+          }
+          {
+            const active = await this.actions.setTurboMode(message.enabled);
+            if (message.enabled && active) {
+              this.sendWarning('Turbo Mode is On. Eligible operations run without approval prompts; existing restrictions stay enforced.');
+            } else if (!message.enabled && !active) {
+              this.sendNotice('Turbo Mode is Off. Approval prompts restored.');
             }
           }
           break;
@@ -305,6 +322,16 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
       <div id="home-connection-error" class="inline-status-error" hidden></div>
       <button id="stop-button" class="secondary wide" type="button" data-action="stop" hidden>Stop server</button>
       <button id="restart-button" class="secondary wide" type="button" data-action="restart" hidden>Restart server</button>
+    </article>
+    <article id="turbo-mode-card" class="card turbo-card">
+      <div class="turbo-row">
+        <span class="turbo-copy">
+          <span class="turbo-title">Turbo Mode</span>
+          <span id="turbo-mode-badge" class="badge muted" role="status" aria-live="polite">Off</span>
+        </span>
+        <button id="turbo-mode-button" class="secondary turbo-button" type="button" role="switch" aria-label="Turn on Turbo Mode" aria-describedby="turbo-mode-hint" aria-checked="false" data-action="toggleTurboMode" data-turbo-next="true" disabled>Turn on</button>
+      </div>
+      <span id="turbo-mode-hint" class="field-hint">Start the server to enable (session-only, resets on stop).</span>
     </article>
     <div id="restart-notice" class="alert" hidden>Restart server to apply changes.</div>
     <button id="approval-banner" class="approval-alert" type="button" data-tab-target="approvals" hidden>

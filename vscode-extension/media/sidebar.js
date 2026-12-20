@@ -309,6 +309,26 @@
     byId('connection-restart-notice').hidden = !server.restartRequired;
     byId('access-mode').textContent = settings.readOnly ? 'Read-only' : 'Read and write';
     byId('execution-mode').textContent = settings.enableExec && !settings.readOnly ? 'On' : 'Off';
+    const turboEnabled = Boolean(running && server.turboMode);
+    const turboCard = byId('turbo-mode-card');
+    const turboButton = byId('turbo-mode-button');
+    const turboHint = byId('turbo-mode-hint');
+    if (turboCard && turboButton && turboHint) {
+      turboCard.classList.toggle('active', turboEnabled);
+      setBadge('turbo-mode-badge', turboEnabled ? 'On' : 'Off', turboEnabled ? 'warn' : 'muted');
+      turboButton.textContent = turboEnabled ? 'Turn off' : 'Turn on';
+      turboButton.setAttribute('aria-label', turboEnabled ? 'Turn off Turbo Mode' : 'Turn on Turbo Mode');
+      turboButton.setAttribute('aria-checked', String(turboEnabled));
+      turboButton.dataset.turboNext = String(!turboEnabled);
+      turboButton.disabled = !turboEnabled && (!running || settings.readOnly);
+      turboHint.textContent = turboEnabled
+        ? 'Skips approval prompts. Restrictions and OAuth checks stay active.'
+        : !running
+          ? 'Start the server to enable (session-only, resets on stop).'
+          : settings.readOnly
+            ? 'Read-only mode is on — mutations remain blocked.'
+            : 'Skips approval prompts for eligible actions this session.';
+    }
     const activeProvider = running ? tunnel.snapshot.provider : tunnel.settings.provider;
     byId('stop-button').textContent = activeProvider === 'external' ? 'Stop server' : 'Stop MCP server';
     const rawStateLabel = tunnel.snapshot.state.replaceAll('-', ' ').replaceAll(/\bcli\b/gi, 'CLI');
@@ -435,6 +455,8 @@
     const action = target.dataset.action;
     if (action === 'approve' || action === 'deny') {
       send('approval', { id: target.dataset.id, approved: action === 'approve' });
+    } else if (action === 'toggleTurboMode') {
+      send('setTurboMode', { enabled: target.dataset.turboNext === 'true' });
     } else if (action === 'saveNgrokCredential') {
       send('requestTunnelCredential', { provider: 'ngrok' });
     } else if (action === 'selectProvider') {
