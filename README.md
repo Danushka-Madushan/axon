@@ -11,7 +11,7 @@
   <a href="https://github.com/Danushka-Madushan/mcp-io/actions/workflows/ci.yml"><img src="https://github.com/Danushka-Madushan/mcp-io/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/Danushka-Madushan/mcp-io/actions/workflows/release-vsix.yml"><img src="https://github.com/Danushka-Madushan/mcp-io/actions/workflows/release-vsix.yml/badge.svg" alt="VS Code extension release" /></a>
   <img src="https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white" alt="Node.js 20 or newer" />
-  <img src="https://img.shields.io/badge/License-Not%20yet%20licensed-lightgrey" alt="License not yet declared" />
+  <img src="https://img.shields.io/badge/License-Personal%20%26%20Non--Commercial-blue" alt="Personal and non-commercial use license" />
 </p>
 
 MCP-IO gives compatible AI clients controlled access to a selected development workspace through the [Model Context Protocol](https://modelcontextprotocol.io/). It runs as a standalone local server or inside Visual Studio Code, where the extension adds a Control Center, editor context, approval handling and managed tunnel options.
@@ -272,7 +272,7 @@ mcp-io/
 
 The CI workflow runs on pushes and pull requests, installs dependencies from lockfiles, and validates the server and VS Code extension build.
 
-The **Release VSIX** workflow can be started manually from the Actions tab or automatically by pushing a version tag such as v0.1.0. It packages the VS Code extension and uploads the .vsix file as a workflow artifact. For tag pushes, it also attaches the VSIX to a GitHub Release with generated release notes.
+The **Release VSIX** workflow can be started manually from the Actions tab or automatically by pushing a version tag matching the package version, currently `v1.1.0`. It builds separate platform-targeted VSIX packages for Windows x64, Linux x64 (glibc), and the architecture of the macOS runner (x64 or ARM64). Each package installs the matching optional ngrok native dependency and verifies that it is present before uploading the artifact. For tag pushes, all platform VSIX files are attached to a GitHub Release with generated release notes.
 
 Marketplace publishing is not configured. A release asset does not imply that the extension is available in the Visual Studio Marketplace.
 
@@ -298,7 +298,7 @@ For extension-specific diagnostics, open **View → Output → MCP-IO** in VS Co
 - The VS Code extension release workflow produces VSIX artifacts and GitHub Release assets; Marketplace publication is not configured.
 - URL query-token authentication is not supported. Use the OAuth bearer-token flow.
 - Cloudflare integration manages Quick Tunnels, not named tunnels, DNS or account resources.
-- The project does not currently declare an open-source license.
+- The repository uses the custom Personal and Non-Commercial Use License in [`LICENSE`](./LICENSE). It is not an OSI-approved open-source license; commercial use and redistribution require separate written permission.
 
 ## Contributing
 
@@ -308,4 +308,4 @@ For security-sensitive issues, avoid publishing credentials, tokens, private wor
 
 ## License
 
-**No open-source license has been declared for this repository.** Until a license is added, all rights remain with the copyright holder. Do not assume that the code may be used, modified, redistributed or incorporated into another project.
+MCP-IO is provided under the [Personal and Non-Commercial Use License](./LICENSE). It permits private personal, educational and non-commercial evaluation use, subject to the license terms. Commercial use and redistribution require prior written permission. This is a custom restrictive license, not an OSI-approved open-source license.
