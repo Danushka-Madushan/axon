@@ -92,33 +92,31 @@ function renderApprovalPendingPage(clientDisplayName: string, workspaceName: str
   <style>
     :root {
       color-scheme: light dark;
-      --bg: #0b0c0e;
-      --surface: #121417;
-      --surface-subtle: #181b20;
-      --border: rgba(255, 255, 255, 0.09);
-      --border-strong: rgba(255, 255, 255, 0.14);
-      --text: #ededef;
-      --text-muted: #8a8f98;
-      --text-subtle: #666b74;
-      --accent: #e5e7eb;
-      --ok: #34d399;
-      --bad: #f87171;
-      --shadow: 0 24px 60px -16px rgba(0, 0, 0, 0.55);
+      --bg: #fafafa;
+      --surface: #ffffff;
+      --border: #e4e4e7;
+      --text: #09090b;
+      --text-muted: #52525b;
+      --text-subtle: #71717a;
+      --ring: #d4d4d8;
+      --ring-top: #18181b;
+      --code-bg: #f4f4f5;
+      --ok: #16a34a;
+      --bad: #dc2626;
     }
-    @media (prefers-color-scheme: light) {
+    @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #f6f7f9;
-        --surface: #ffffff;
-        --surface-subtle: #f3f4f6;
-        --border: rgba(15, 23, 42, 0.08);
-        --border-strong: rgba(15, 23, 42, 0.14);
-        --text: #111318;
-        --text-muted: #5c6270;
-        --text-subtle: #8b919e;
-        --accent: #111318;
-        --ok: #059669;
-        --bad: #dc2626;
-        --shadow: 0 20px 48px -18px rgba(15, 23, 42, 0.12);
+        --bg: #09090b;
+        --surface: #111113;
+        --border: #27272a;
+        --text: #fafafa;
+        --text-muted: #a1a1aa;
+        --text-subtle: #71717a;
+        --ring: #27272a;
+        --ring-top: #e4e4e7;
+        --code-bg: #18181b;
+        --ok: #4ade80;
+        --bad: #f87171;
       }
     }
     * { box-sizing: border-box; }
@@ -127,160 +125,128 @@ function renderApprovalPendingPage(clientDisplayName: string, workspaceName: str
       margin: 0;
       display: grid;
       place-items: center;
-      padding: 24px;
+      padding: 24px 20px;
       background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, system-ui, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, system-ui, sans-serif;
       -webkit-font-smoothing: antialiased;
     }
     .shell {
       width: 100%;
-      max-width: 392px;
+      max-width: 380px;
     }
     .brand {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      margin-bottom: 20px;
-      color: var(--text-muted);
+      margin: 0 0 18px;
+      text-align: center;
+      color: var(--text-subtle);
       font-size: 11px;
       font-weight: 600;
-      letter-spacing: 0.14em;
+      letter-spacing: .12em;
       text-transform: uppercase;
     }
-    .brand-mark {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--text-muted);
-    }
     .card {
-      padding: 32px 28px 24px;
+      padding: 36px 28px 30px;
       border: 1px solid var(--border);
-      border-radius: 16px;
+      border-radius: 12px;
       background: var(--surface);
-      box-shadow: var(--shadow);
+      text-align: center;
+    }
+    .indicator {
+      position: relative;
+      display: inline-grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      margin: 0 auto 20px;
+    }
+    .spinner {
+      width: 22px;
+      height: 22px;
+      border: 2px solid var(--ring);
+      border-top-color: var(--ring-top);
+      border-radius: 50%;
+      animation: spin .85s linear infinite;
+    }
+    .indicator.ok .spinner,
+    .indicator.bad .spinner {
+      animation: none;
+      border-width: 2px;
+    }
+    .indicator.ok .spinner { border-color: var(--ok); }
+    .indicator.bad .spinner { border-color: var(--bad); }
+    .indicator.ok::after,
+    .indicator.bad::after {
+      position: absolute;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1;
+    }
+    .indicator.ok::after { content: '✓'; color: var(--ok); }
+    .indicator.bad::after { content: '×'; color: var(--bad); font-size: 15px; }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
     }
     h1 {
-      margin: 0 0 10px;
-      font-size: 18px;
+      margin: 0 0 8px;
+      font-size: 19px;
       font-weight: 600;
-      letter-spacing: -0.02em;
+      letter-spacing: -.02em;
       line-height: 1.3;
     }
     .lead {
-      margin: 0 0 22px;
+      margin: 0;
       color: var(--text-muted);
       font-size: 13.5px;
-      line-height: 1.6;
+      line-height: 1.55;
     }
     .lead strong {
       color: var(--text);
       font-weight: 500;
     }
-    .meta {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 11px 13px;
+    .lead code {
+      padding: 1px 6px;
       border: 1px solid var(--border);
-      border-radius: 10px;
-      background: var(--surface-subtle);
-      font-size: 12.5px;
-    }
-    .meta-label {
-      color: var(--text-subtle);
-    }
-    .meta code {
+      border-radius: 5px;
+      background: var(--code-bg);
       color: var(--text);
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 12px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
-    .track {
-      position: relative;
-      height: 1px;
-      margin: 22px 0 16px;
-      background: var(--border);
-      overflow: hidden;
-    }
-    .track::after {
-      content: '';
-      position: absolute;
-      inset: 0 auto 0 0;
-      width: 34%;
-      background: var(--accent);
-      opacity: 0.7;
-      animation: slide 1.6s ease-in-out infinite;
-    }
-    .track.done::after {
-      width: 100%;
-      animation: none;
-      opacity: 0.85;
-    }
-    .track.ok::after { background: var(--ok); }
-    .track.bad::after { background: var(--bad); }
-    @keyframes slide {
-      0% { transform: translateX(-110%); }
-      100% { transform: translateX(320%); }
-    }
-    .status-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      font-size: 12.5px;
+    .instruction {
+      margin: 22px 0 0;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
       color: var(--text-muted);
+      font-size: 12.5px;
+      line-height: 1.5;
     }
-    .status-indicator {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
+    .instruction strong {
+      color: var(--text);
+      font-weight: 500;
     }
-    .dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--text-muted);
-      animation: pulse 1.6s ease-in-out infinite;
-    }
-    .dot.ok { background: var(--ok); animation: none; }
-    .dot.bad { background: var(--bad); animation: none; }
-    @keyframes pulse {
-      0%, 100% { opacity: 0.35; }
-      50% { opacity: 1; }
-    }
-    .hint {
+    .status {
+      margin: 10px 0 0;
       color: var(--text-subtle);
-      font-size: 11.5px;
+      font-size: 12px;
     }
+    .status.ok { color: var(--ok); }
+    .status.bad { color: var(--bad); }
     @media (prefers-reduced-motion: reduce) {
-      .track::after, .dot { animation: none; }
+      .spinner { animation: none; border-top-color: var(--ring-top); }
     }
   </style>
 </head>
 <body>
   <div class="shell">
-    <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>MCP-IO</span></div>
+    <p class="brand">MCP-IO</p>
     <main class="card">
-      <h1 id="title">Authorize in VS Code</h1>
-      <p id="lead" class="lead"><strong>${safeClient}</strong> is requesting access. Review and confirm in the MCP-IO sidebar.</p>
-      <div class="meta">
-        <span class="meta-label">Workspace</span>
-        <code>${safeWorkspace}</code>
+      <div id="indicator" class="indicator" aria-hidden="true">
+        <span class="spinner"></span>
       </div>
-      <div id="track" class="track" aria-hidden="true"></div>
-      <div class="status-row">
-        <span class="status-indicator" role="status" aria-live="polite">
-          <span id="dot" class="dot" aria-hidden="true"></span>
-          <span id="status">Waiting for approval</span>
-        </span>
-        <span class="hint">Safe to close if canceled</span>
-      </div>
+      <h1 id="title">Waiting for approval</h1>
+      <p id="lead" class="lead"><strong>${safeClient}</strong> wants to connect to <code>${safeWorkspace}</code>.</p>
+      <p id="instruction" class="instruction">Approve this request in the <strong>MCP-IO</strong> sidebar in VS Code.</p>
+      <p id="status" class="status" role="status" aria-live="polite">This page updates automatically.</p>
     </main>
   </div>
   <script>
@@ -288,18 +254,19 @@ function renderApprovalPendingPage(clientDisplayName: string, workspaceName: str
       const id = ${JSON.stringify(safeId)};
       const titleEl = document.getElementById('title');
       const leadEl = document.getElementById('lead');
+      const instructionEl = document.getElementById('instruction');
       const statusEl = document.getElementById('status');
-      const dotEl = document.getElementById('dot');
-      const trackEl = document.getElementById('track');
+      const indicatorEl = document.getElementById('indicator');
       let done = false;
 
       function finish(state, title, lead, status) {
         done = true;
         titleEl.textContent = title;
         leadEl.textContent = lead;
+        instructionEl.hidden = true;
         statusEl.textContent = status;
-        dotEl.className = 'dot ' + state;
-        trackEl.className = 'track done ' + state;
+        statusEl.className = 'status ' + state;
+        indicatorEl.className = 'indicator ' + state;
       }
 
       async function poll() {
@@ -312,12 +279,12 @@ function renderApprovalPendingPage(clientDisplayName: string, workspaceName: str
           }
           const data = await res.json();
           if (data.status === 'approved' && data.redirectUrl) {
-            finish('ok', 'Access granted', 'Returning you to your client now.', 'Redirecting');
+            finish('ok', 'Access granted', 'Returning you to your client.', 'Redirecting…');
             window.location.replace(data.redirectUrl);
             return;
           }
           if (data.status === 'denied' && data.redirectUrl) {
-            finish('bad', 'Access denied', 'The request was declined in VS Code.', 'Redirecting');
+            finish('bad', 'Access denied', 'This request was declined in VS Code.', 'Redirecting…');
             window.location.replace(data.redirectUrl);
             return;
           }

@@ -372,7 +372,7 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
       </div>
       <div id="tunnel-controls" class="actions" hidden>
         <button id="start-tunnel-button" class="primary" type="button" data-action="startTunnel">Start MCP server</button>
-        <button id="stop-tunnel-button" class="danger" type="button" data-action="stopTunnel" hidden>Stop tunnel</button>
+        <button id="stop-tunnel-button" class="danger" type="button" data-action="stopTunnel" hidden>Stop MCP server</button>
         <button id="restart-tunnel-button" class="secondary" type="button" data-action="restartTunnel" hidden>Restart tunnel</button>
       </div>
       <div id="tunnel-error" class="inline-warning" hidden></div>
@@ -392,7 +392,8 @@ export class McpIoSidebarProvider implements vscode.WebviewViewProvider {
     <form id="connection-form" class="card form-card">
       <div id="external-url-field" class="field">
         <label for="connection-public-url">Public HTTPS URL</label>
-        <input id="connection-public-url" class="connection-value" type="url" inputmode="url" placeholder="https://mcp.example.com" spellcheck="false" autocomplete="url">
+        <input id="connection-public-url" class="connection-value" type="text" inputmode="url" placeholder="mcp.example.com or https://mcp.example.com" spellcheck="false" autocomplete="url" aria-describedby="public-url-hint">
+        <span id="public-url-hint" class="field-hint">HTTPS is added automatically when you enter a hostname. Do not enter a path.</span>
       </div>
 
       <div id="ngrok-fields" hidden>

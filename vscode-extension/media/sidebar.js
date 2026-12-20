@@ -354,7 +354,8 @@
     byId('start-tunnel-button').textContent = running
       ? (server.restartRequired ? 'Apply provider changes' : 'Start tunnel')
       : 'Start MCP server';
-    byId('stop-tunnel-button').hidden = !managedTunnel || !running || tunnel.snapshot.state !== 'connected';
+    byId('stop-tunnel-button').hidden = !managedTunnel || !running;
+    byId('stop-tunnel-button').disabled = tunnelBusy;
     byId('restart-tunnel-button').hidden = !managedTunnel || !running;
     byId('restart-tunnel-button').textContent = server.restartRequired ? 'Apply changes + restart' : 'Restart tunnel';
     byId('restart-tunnel-button').disabled = tunnelBusy || tunnelSettingsDirty || connectionDirty || settingsDirty;

@@ -2,6 +2,7 @@ import { validateHttpsOrigin } from './url-validation.js';
 import { localTunnelOrigin } from './types.js';
 import type { TunnelManagerOptions, TunnelSnapshot, PreparedTunnel } from './types.js';
 const DEFAULT_HEALTH_FAILURE_THRESHOLD = 3;
+const DEFAULT_HEALTH_GRACE_PERIOD_MS = 30_000;
 
 export class TunnelManager {
   private state: TunnelSnapshot; private prepared: PreparedTunnel | undefined; private operation: Promise<void> | undefined; private consecutiveHealthFailures = 0;
@@ -11,27 +12,46 @@ export class TunnelManager {
     this.state = { provider: provider?.id ?? 'external', state: provider ? 'not-configured' : 'configured', publicOrigin: externalOrigin, localOrigin: localTunnelOrigin(options.localPort), managed: provider !== null, lastError: null, lastConnectedAt: null };
   }
   public getSnapshot(): TunnelSnapshot { return { ...this.state }; }
+  public async isProviderConnected(): Promise<boolean> {
+    if (!this.options.provider) return true;
+    try { return await this.options.provider.isConnected(); } catch { return false; }
+  }
   public async refreshHealth(): Promise<TunnelSnapshot> {
     const provider = this.options.provider;
     if (!provider || (this.state.state !== 'connected' && this.state.state !== 'failed')) return this.getSnapshot();
     const threshold = Math.max(1, Math.trunc(this.options.healthFailureThreshold ?? DEFAULT_HEALTH_FAILURE_THRESHOLD));
     await this.serialize(async () => {
       if (this.state.state !== 'connected' && this.state.state !== 'failed') return;
-      try {
-        let connected = await provider.isConnected();
-        if (connected && this.state.publicOrigin && this.options.publicHealthCheck) {
-          connected = await this.options.publicHealthCheck(this.state.publicOrigin);
-        }
-        if (connected) {
-          const wasConnected = this.state.state === 'connected';
-          this.consecutiveHealthFailures = 0;
-          this.state = { ...this.state, state: 'connected', lastError: null, lastConnectedAt: wasConnected ? this.state.lastConnectedAt : Date.now() };
-        } else {
-          this.recordHealthFailure(provider.id, 'Tunnel health check failed: the provider or public HTTPS endpoint is no longer reachable.', threshold);
-        }
-      } catch (error) {
-        this.recordHealthFailure(provider.id, safeError(error), threshold);
+      let providerConnected = false;
+      try { providerConnected = await provider.isConnected(); }
+      catch (error) { this.recordHealthFailure(provider.id, safeError(error), threshold); return; }
+
+      if (!providerConnected) {
+        this.consecutiveHealthFailures = threshold;
+        this.state = { ...this.state, state: 'failed', lastError: 'The managed tunnel disconnected unexpectedly.' };
+        this.options.logger?.('error', `${provider.id} tunnel provider disconnected.`);
+        return;
       }
+
+      const gracePeriod = Math.max(0, this.options.healthGracePeriodMs ?? DEFAULT_HEALTH_GRACE_PERIOD_MS);
+      const withinStartupGrace = this.state.lastConnectedAt !== null
+        && Date.now() - this.state.lastConnectedAt < gracePeriod;
+      if (this.state.publicOrigin && this.options.publicHealthCheck && !withinStartupGrace) {
+        try {
+          const reachable = await this.options.publicHealthCheck(this.state.publicOrigin);
+          if (!reachable) {
+            this.recordHealthFailure(provider.id, 'The public HTTPS endpoint is not responding.', threshold);
+            return;
+          }
+        } catch (error) {
+          this.recordHealthFailure(provider.id, safeError(error), threshold);
+          return;
+        }
+      }
+
+      const wasConnected = this.state.state === 'connected';
+      this.consecutiveHealthFailures = 0;
+      this.state = { ...this.state, state: 'connected', lastError: null, lastConnectedAt: wasConnected ? this.state.lastConnectedAt : Date.now() };
     });
     return this.getSnapshot();
   }

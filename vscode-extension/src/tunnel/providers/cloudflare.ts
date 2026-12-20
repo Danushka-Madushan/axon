@@ -9,6 +9,7 @@ export interface CloudflareQuickTunnelOptions {
   readonly executablePath: string;
   readonly readyTimeoutMs?: number;
   readonly logger?: TunnelLogger;
+  readonly onDisconnect?: () => void;
   readonly spawnProcess?: (options: ManagedSpawnOptions) => ManagedProcess;
 }
 
@@ -37,6 +38,13 @@ export class CloudflareTunnelProvider implements TunnelProvider {
       },
     });
     this.process = proc;
+    void proc.exited.then(() => {
+      if (this.process !== proc) return;
+      this.process = undefined;
+      this.localOrigin = undefined;
+      this.options.logger?.('error', 'cloudflared Quick Tunnel process exited unexpectedly.');
+      this.options.onDisconnect?.();
+    });
 
     try {
       const publicOrigin = await waitForQuickTunnelUrl(proc, this.options.readyTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS);

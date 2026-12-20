@@ -1,6 +1,17 @@
 export function validateHttpsOrigin(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) throw new Error('Enter a public URL or hostname.');
+
+  // A bare hostname is convenient in the sidebar, but an explicitly supplied
+  // scheme must be complete. URL() otherwise helpfully repairs `https:/host`,
+  // which hides the typo and makes malformed input appear valid.
+  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(trimmed);
+  if (hasScheme && !/^https:\/\/[^/\\?#\s]/i.test(trimmed)) {
+    throw new Error('Public URL must use HTTPS (https://). Enter a hostname without a scheme to add it automatically.');
+  }
+  const candidate = hasScheme ? trimmed : `https://${trimmed}`;
   let parsed: URL;
-  try { parsed = new URL(value); } catch { throw new Error('Public URL must be a valid HTTPS origin.'); }
+  try { parsed = new URL(candidate); } catch { throw new Error('Public URL must be a valid HTTPS origin.'); }
   if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password || parsed.search || parsed.hash || (parsed.pathname !== '/' && parsed.pathname !== '')) throw new Error('Public URL must be a clean HTTPS origin without credentials, a path, query or fragment.');
   return parsed.origin;
 }

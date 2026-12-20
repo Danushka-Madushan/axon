@@ -13,8 +13,9 @@ import { detectCloudflaredCli, CLOUDFLARED_INSTALL_GUIDE_URL } from './tunnel/cl
 import { TunnelCredentials } from './tunnel/credentials.js';
 import { TunnelManager } from './tunnel/manager.js';
 import { waitForPublicOrigin } from './tunnel/public-health.js';
+import { validateHttpsOrigin } from './tunnel/url-validation.js';
 import { cleanupStartupResources } from './tunnel/startup-cleanup.js';
-import { NgrokProvider } from './tunnel/providers/ngrok.js';
+import { NgrokProvider, validateNgrokAuthtoken } from './tunnel/providers/ngrok.js';
 import { CloudflareTunnelProvider } from './tunnel/providers/cloudflare.js';
 import { normalizeTunnelSettings, TUNNEL_SETTINGS_KEY, validateTunnelSettings } from './tunnel/settings.js';
 import type { TunnelSettings } from './tunnel/settings.js';
@@ -48,6 +49,37 @@ interface RunningServer {
   readonly tunnelManager: TunnelManager;
 }
 
+function handleManagedTunnelDisconnect(providerName: string): void {
+  if (ngrokDisconnectTimer) clearTimeout(ngrokDisconnectTimer);
+  if (providerName === 'ngrok') {
+    // ngrok reports `closed` for a lost edge connection and can subsequently
+    // report `connected` when its SDK session recovers. Give that documented
+    // reconnect window a short chance before shutting down the local server.
+    ngrokDisconnectTimer = setTimeout(() => {
+      ngrokDisconnectTimer = undefined;
+      stopAfterManagedTunnelDisconnect(providerName);
+    }, 8_000);
+    return;
+  }
+  stopAfterManagedTunnelDisconnect(providerName);
+}
+
+function handleManagedTunnelReconnect(): void {
+  if (ngrokDisconnectTimer) clearTimeout(ngrokDisconnectTimer);
+  ngrokDisconnectTimer = undefined;
+  logExtension('info', 'ngrok tunnel connection recovered.');
+}
+
+function stopAfterManagedTunnelDisconnect(providerName: string): void {
+  tunnelDisconnectedDuringStartup = true;
+  logExtension('error', `${providerName} disconnected. MCP-IO will stop because its managed public endpoint is no longer available.`);
+  const current = running;
+  if (!current) return;
+  void stopMcpIo().catch((error: unknown) => {
+    logExtension('error', `Automatic shutdown after ${providerName} disconnect failed: ${errorText(error)}`);
+  });
+}
+
 async function restartMcpIo(context: vscode.ExtensionContext): Promise<void> {
   logExtension('info', 'Restart requested from the MCP-IO sidebar.');
   await stopMcpIo();
@@ -68,6 +100,8 @@ let tunnelCredentialRevision = { ngrok: 0 };
 let tunnelActionPromise: Promise<void> | undefined;
 let tunnelHealthTimer: NodeJS.Timeout | undefined;
 let tunnelHealthInFlight = false;
+let tunnelDisconnectedDuringStartup = false;
+let ngrokDisconnectTimer: NodeJS.Timeout | undefined;
 
 const runtimeLogger: RuntimeLogger = (event: RuntimeLogEvent): void => {
   const channel = outputChannel;
@@ -174,6 +208,8 @@ async function createTunnelManager(
         ? { reservedDomain: settings.ngrok.reservedDomain }
         : {}),
       logger: (level, message) => logExtension(level, `ngrok: ${message}`),
+      onDisconnect: () => handleManagedTunnelDisconnect('ngrok'),
+      onReconnect: handleManagedTunnelReconnect,
     });
   } else if (settings.provider === 'cloudflare') {
     const detection = await detectCloudflaredCli(settings.cloudflare.executablePath
@@ -185,6 +221,7 @@ async function createTunnelManager(
     provider = new CloudflareTunnelProvider({
       executablePath: detection.executablePath,
       logger: (level, message) => logExtension(level, `Cloudflare Quick Tunnel: ${message}`),
+      onDisconnect: () => handleManagedTunnelDisconnect('Cloudflare Quick Tunnel'),
     });
   }
 
@@ -221,7 +258,10 @@ async function checkTunnelConfiguration(context: vscode.ExtensionContext): Promi
     return;
   }
   if (!tunnelCredentialState.ngrok) throw new Error('Save an ngrok Authtoken before starting the tunnel.');
-  logExtension('info', 'ngrok Authtoken is saved. It will be validated when the tunnel starts.');
+  const authtoken = await tunnelCredentials(context).getNgrokToken();
+  if (!authtoken) throw new Error('Save an ngrok Authtoken before starting the tunnel.');
+  await validateNgrokAuthtoken(authtoken);
+  logExtension('info', 'ngrok Authtoken validation passed.');
 }
 
 function readAppConfig(root: string, publicUrlOverride?: string, settingsOverride?: SidebarSettings) {
@@ -270,6 +310,10 @@ async function startMcpIo(context: vscode.ExtensionContext): Promise<void> {
   }
   if (startPromise) return startPromise;
 
+  revealMcpIoOutput();
+  if (ngrokDisconnectTimer) clearTimeout(ngrokDisconnectTimer);
+  ngrokDisconnectTimer = undefined;
+  tunnelDisconnectedDuringStartup = false;
   starting = true;
   void sidebar?.refresh();
   startPromise = (async () => {
@@ -333,6 +377,9 @@ async function startMcpIo(context: vscode.ExtensionContext): Promise<void> {
       tunnelRuntimeSnapshot = { ...tunnelManager.getSnapshot(), state: 'starting', lastError: null };
       void sidebar?.refresh();
       await tunnelManager.start();
+      if (tunnelDisconnectedDuringStartup || !(await tunnelManager.isProviderConnected())) {
+        throw new Error('The managed tunnel disconnected during startup. MCP-IO was not left running.');
+      }
       if (tunnelSettings.provider !== 'external') {
         try {
           const publicStatus = await waitForPublicOrigin(publicOrigin);
@@ -354,6 +401,10 @@ async function startMcpIo(context: vscode.ExtensionContext): Promise<void> {
         settingsSignature: settingsSignature(settings, tunnelSettings, credentialRevisionAtStart),
         tunnelManager,
       };
+      if (tunnelDisconnectedDuringStartup) {
+        await stopMcpIo();
+        throw new Error('The managed tunnel disconnected during startup. MCP-IO was stopped.');
+      }
       startTunnelHealthMonitor();
 
       logExtension('info', 'MCP server started.');
@@ -401,6 +452,8 @@ async function startMcpIo(context: vscode.ExtensionContext): Promise<void> {
 
 async function stopMcpIo(): Promise<void> {
   const current = running;
+  if (ngrokDisconnectTimer) clearTimeout(ngrokDisconnectTimer);
+  ngrokDisconnectTimer = undefined;
   if (!current) {
     logExtension('info', 'Stop requested while MCP-IO is not running.');
     return;
@@ -480,17 +533,9 @@ async function startTunnelCore(context: vscode.ExtensionContext): Promise<void> 
 }
 
 async function stopTunnelCore(): Promise<void> {
-  const current = running;
-  if (!current) throw new Error('Start MCP-IO before stopping its managed tunnel.');
-  try {
-    tunnelRuntimeSnapshot = { ...current.tunnelManager.getSnapshot(), state: 'stopping' };
-    void sidebar?.refresh();
-    await current.tunnelManager.stop();
-    tunnelRuntimeSnapshot = current.tunnelManager.getSnapshot();
-    logExtension('info', 'Managed tunnel stopped. The local MCP-IO server remains running.');
-  } finally {
-    void sidebar?.refresh();
-  }
+  // A managed tunnel is part of the MCP-IO remote endpoint. Stopping it
+  // independently would leave a misleading, unreachable server running.
+  await stopMcpIo();
 }
 
 async function restartTunnelCore(context: vscode.ExtensionContext): Promise<void> {
@@ -560,6 +605,14 @@ function startTunnelHealthMonitor(): void {
             : `${snapshot.provider} tunnel health check failed: ${snapshot.lastError ?? 'not connected'}`);
       }
       void sidebar?.refresh();
+      if (snapshot.state === 'failed') {
+        void current.tunnelManager.isProviderConnected().then((connected) => {
+          if (!connected && running === current) {
+            logExtension('error', 'The managed tunnel is no longer connected. Stopping MCP-IO to avoid leaving a dead public endpoint.');
+            void stopMcpIo().catch((error: unknown) => logExtension('error', `Automatic shutdown after tunnel loss failed: ${errorText(error)}`));
+          }
+        });
+      }
     }).catch((error: unknown) => {
       if (tunnelHealthTimer !== timer) return;
       logExtension('warn', `Tunnel health monitor failed: ${errorText(error)}`);
@@ -659,18 +712,7 @@ async function saveSidebarSettings(next: SidebarSettings): Promise<void> {
   if (!Number.isInteger(next.commandTimeoutMs) || next.commandTimeoutMs < 1_000 || next.commandTimeoutMs > 120_000) {
     throw new Error('Command timeout must be between 1000 and 120000 milliseconds.');
   }
-  const publicUrl = next.publicUrl.trim();
-  if (publicUrl) {
-    let parsed: URL;
-    try {
-      parsed = new URL(publicUrl);
-    } catch {
-      throw new Error('Public URL must be a valid HTTPS origin.');
-    }
-    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.search || parsed.hash || (parsed.pathname !== '/' && parsed.pathname !== '')) {
-      throw new Error('Public URL must be a clean HTTPS origin without credentials, a path, query or fragment.');
-    }
-  }
+  const publicUrl = next.publicUrl.trim() ? validateHttpsOrigin(next.publicUrl) : '';
 
   const allowedCommands = parseCommandList(next.allowedCommands, 'Allowed commands');
   const deniedCommands = parseCommandList(next.deniedCommands, 'Denied commands');
@@ -733,9 +775,22 @@ async function saveTunnelSettings(context: vscode.ExtensionContext, next: Tunnel
 async function saveTunnelCredential(context: vscode.ExtensionContext, provider: 'ngrok', credential: string): Promise<void> {
   if (starting) throw new Error('Wait for MCP-IO startup to finish before replacing tunnel credentials.');
   if (running && running.tunnelManager.getSnapshot().provider === provider) {
-    logExtension('warn', 'The ngrok Authtoken was replaced while the tunnel is running; the active listener keeps its current token until restart.');
+    await stopMcpIo();
   }
   const credentials = tunnelCredentials(context);
+  // Replacing a token is an explicit credential rotation. Clear the previous
+  // value first so a rejected replacement can never silently keep using it.
+  await credentials.removeNgrokToken();
+  delete process.env['NGROK_AUTHTOKEN'];
+  tunnelCredentialRevision.ngrok += 1;
+  tunnelRuntimeSnapshot = undefined;
+  await refreshTunnelCredentialState(context);
+  try {
+    await validateNgrokAuthtoken(credential);
+  } catch (error) {
+    logExtension('warn', 'The replacement ngrok Authtoken could not be validated; the previous saved token was cleared.');
+    throw new Error(`ngrok could not validate this Authtoken. The previous saved token was cleared, so MCP-IO will not silently reuse it. ${errorText(error)}`);
+  }
   await credentials.saveNgrokToken(credential);
   tunnelCredentialRevision.ngrok += 1;
   tunnelRuntimeSnapshot = undefined;
@@ -764,10 +819,13 @@ async function requestTunnelCredential(context: vscode.ExtensionContext, provide
 async function removeTunnelCredential(context: vscode.ExtensionContext, provider: 'ngrok'): Promise<void> {
   if (starting) throw new Error('Wait for MCP-IO startup to finish before removing tunnel credentials.');
   if (running && running.tunnelManager.getSnapshot().provider === provider) {
-    throw new Error('Stop MCP-IO before removing the credential used by the active tunnel.');
+    await stopMcpIo();
   }
   const credentials = tunnelCredentials(context);
   await credentials.removeNgrokToken();
+  // Also clear the legacy ngrok environment fallback. It must never silently
+  // authenticate a new session after the user explicitly removes the token.
+  delete process.env['NGROK_AUTHTOKEN'];
   tunnelCredentialRevision.ngrok += 1;
   tunnelRuntimeSnapshot = undefined;
   await refreshTunnelCredentialState(context);
@@ -788,7 +846,7 @@ async function checkTunnelCli(context: vscode.ExtensionContext): Promise<void> {
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   outputChannel = vscode.window.createOutputChannel('MCP-IO', { log: true });
   context.subscriptions.push(outputChannel);
-  logExtension('info', 'MCP-IO VS Code extension activated.');
+      logExtension('info', 'MCP-IO VS Code extension activated.');
 
   await migrateLegacyExtensionStorage(context);
   const migratedSettings = await migrateLegacyExtensionSettings(context);

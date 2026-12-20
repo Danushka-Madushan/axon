@@ -1,4 +1,4 @@
-import { forward as defaultForward, type Config, type Listener } from '@ngrok/ngrok';
+import { forward as defaultForward, SessionBuilder, type Config, type Listener, type Session } from '@ngrok/ngrok';
 import type { PreparedTunnel, TunnelLogger, TunnelProvider } from '../types.js';
 import { validateHttpsOrigin } from '../url-validation.js';
 
@@ -7,12 +7,38 @@ export interface NgrokListenerLike {
   close(): Promise<void>;
 }
 
+function isReservedDomainConflict(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /ERR_NGROK_334|endpoint already online|domain .* already in use/i.test(message);
+}
+
 export type NgrokForwardFn = (config: Config) => Promise<NgrokListenerLike>;
+export type NgrokSessionConnectFn = (authtoken: string) => Promise<Pick<Session, 'close'>>;
+
+/** Validate an Authtoken without opening a public endpoint. */
+export async function validateNgrokAuthtoken(
+  authtoken: string,
+  connect: NgrokSessionConnectFn = async (token) => new SessionBuilder().authtoken(token).connect(),
+): Promise<void> {
+  const token = authtoken.trim();
+  if (!token) throw new Error('Enter an ngrok Authtoken.');
+  let session: Pick<Session, 'close'> | undefined;
+  try {
+    session = await connect(token);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'ngrok could not validate this Authtoken.';
+    throw new Error(message.replaceAll(token, '[redacted]').replace(/[\r\n\0]/g, ' ').slice(0, 400));
+  }
+  await session.close();
+}
 
 export interface NgrokProviderOptions {
   readonly authtoken: string;
   readonly reservedDomain?: string;
   readonly logger?: TunnelLogger;
+  readonly onDisconnect?: () => void;
+  readonly onReconnect?: () => void;
+  readonly disconnectGraceMs?: number;
   readonly forward?: NgrokForwardFn;
 }
 
@@ -20,6 +46,10 @@ export class NgrokProvider implements TunnelProvider {
   public readonly id = 'ngrok' as const;
   private listener: NgrokListenerLike | undefined;
   private localOrigin: string | undefined;
+  private connectionStatus: string | undefined;
+  private disconnectedAt: number | undefined;
+  private stopping = false;
+  private disconnectNotified = false;
   private readonly forwardFn: NgrokForwardFn;
 
   public constructor(private readonly options: NgrokProviderOptions) {
@@ -32,14 +62,32 @@ export class NgrokProvider implements TunnelProvider {
     if (this.listener) throw new Error('The MCP-IO ngrok tunnel is already running.');
     validateLocalOrigin(localOrigin);
     this.localOrigin = localOrigin;
+    this.connectionStatus = undefined;
+    this.disconnectedAt = undefined;
+    this.stopping = false;
+    this.disconnectNotified = false;
 
     const domain = this.options.reservedDomain?.trim()
       ? new URL(normalizeReservedDomain(this.options.reservedDomain)).host
       : undefined;
 
+    const onStatusChange = (status: string): void => {
+      this.connectionStatus = status;
+      if (status === 'closed' && !this.stopping && !this.disconnectNotified) {
+        this.disconnectedAt = Date.now();
+        this.disconnectNotified = true;
+        this.options.logger?.('warn', 'ngrok reported that its tunnel connection was lost.');
+        this.options.onDisconnect?.();
+      } else if (status === 'connected') {
+        this.disconnectedAt = undefined;
+        this.disconnectNotified = false;
+        this.options.onReconnect?.();
+      }
+    };
     const config: Config = {
       addr: localOrigin,
       authtoken: this.options.authtoken.trim(),
+      onStatusChange,
       ...(domain ? { domain } : {}),
     };
 
@@ -48,12 +96,13 @@ export class NgrokProvider implements TunnelProvider {
       try {
         listener = await this.forwardFn(config);
       } catch (domainError) {
-        if (!domain) throw domainError;
+        if (!domain || !isReservedDomainConflict(domainError)) throw domainError;
         const reason = domainError instanceof Error ? domainError.message : String(domainError);
         this.options.logger?.('warn', `Could not bind ngrok domain "${domain}". Falling back without domain (${reason.slice(0, 200)}).`);
         listener = await this.forwardFn({
           addr: localOrigin,
           authtoken: this.options.authtoken.trim(),
+          onStatusChange,
         });
       }
       const rawUrl = listener.url();
@@ -80,10 +129,15 @@ export class NgrokProvider implements TunnelProvider {
 
   public async isConnected(): Promise<boolean> {
     if (!this.listener) return false;
-    return this.listener.url() !== null;
+    const reconnectGrace = Math.max(0, this.options.disconnectGraceMs ?? 8_000);
+    const reconnecting = this.connectionStatus === 'closed'
+      && this.disconnectedAt !== undefined
+      && Date.now() - this.disconnectedAt < reconnectGrace;
+    return (this.connectionStatus !== 'closed' || reconnecting) && this.listener.url() !== null;
   }
 
   public async stop(): Promise<void> {
+    this.stopping = true;
     const current = this.listener;
     this.listener = undefined;
     this.localOrigin = undefined;

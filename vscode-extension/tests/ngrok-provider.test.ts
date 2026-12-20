@@ -1,9 +1,29 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Config } from '@ngrok/ngrok';
-import { NgrokProvider, type NgrokListenerLike } from '../src/tunnel/providers/ngrok.js';
+import { NgrokProvider, validateNgrokAuthtoken, type NgrokListenerLike } from '../src/tunnel/providers/ngrok.js';
 
 describe('ngrok SDK provider', () => {
+  it('validates an Authtoken through an SDK session without opening an endpoint', async () => {
+    let suppliedToken = '';
+    let closed = false;
+    await validateNgrokAuthtoken('  valid-token  ', async (token) => {
+      suppliedToken = token;
+      return { close: async () => { closed = true; } };
+    });
+    assert.equal(suppliedToken, 'valid-token');
+    assert.equal(closed, true);
+  });
+
+  it('returns a sanitized error when SDK Authtoken validation fails', async () => {
+    await assert.rejects(
+      validateNgrokAuthtoken('sensitive-token', async () => { throw new Error('invalid credential sensitive-token'); }),
+      (error: unknown) => error instanceof Error
+        && /invalid credential/.test(error.message)
+        && !error.message.includes('sensitive-token'),
+    );
+  });
+
   it('opens a listener with authtoken and optional reserved domain', async () => {
     let receivedConfig: Config | undefined;
     let closed = false;
@@ -112,6 +132,48 @@ describe('ngrok SDK provider', () => {
       assert.equal(calls[1]?.domain, undefined);
       assert.equal(prepared.publicOrigin, 'https://ephemeral-example.ngrok-free.app');
       assert.ok(warnings.some(message => message.includes('taken.ngrok-free.dev')));
+    } finally {
+      await provider.stop();
+    }
+  });
+
+  it('does not retry without a reserved domain when authentication fails', async () => {
+    let calls = 0;
+    const provider = new NgrokProvider({
+      authtoken: 'invalid-token',
+      reservedDomain: 'reserved.ngrok.app',
+      forward: async () => {
+        calls += 1;
+        throw new Error('authentication failed: ERR_NGROK_105');
+      },
+    });
+    await assert.rejects(provider.prepare('http://127.0.0.1:3000'), /authentication failed/);
+    assert.equal(calls, 1);
+    assert.equal(await provider.isConnected(), false);
+  });
+
+  it('reports SDK disconnects and recognizes a subsequent reconnection', async () => {
+    let statusChange: ((status: string) => void) | undefined;
+    let disconnected = 0;
+    let reconnected = 0;
+    const provider = new NgrokProvider({
+      authtoken: 'test-ngrok-secret',
+      onDisconnect: () => { disconnected += 1; },
+      onReconnect: () => { reconnected += 1; },
+      forward: async (config) => {
+        statusChange = config.onStatusChange;
+        return { url: () => 'https://example.ngrok.app', close: async () => undefined };
+      },
+    });
+    try {
+      await provider.prepare('http://127.0.0.1:3000');
+      assert.equal(await provider.isConnected(), true);
+      statusChange?.('closed');
+      assert.equal(disconnected, 1);
+      assert.equal(await provider.isConnected(), true, 'a short disconnect is allowed time to reconnect');
+      statusChange?.('connected');
+      assert.equal(reconnected, 1);
+      assert.equal(await provider.isConnected(), true);
     } finally {
       await provider.stop();
     }

@@ -9,7 +9,9 @@ import type { TunnelProvider } from '../src/tunnel/types.js';
 describe('tunnel foundation', () => {
   it('validates and normalizes HTTPS origins', () => {
     assert.equal(validateHttpsOrigin('https://example.com/'), 'https://example.com');
-    for (const value of ['http://example.com', 'https://user:pass@example.com', 'https://example.com/path', 'https://example.com/?q=1']) {
+    assert.equal(validateHttpsOrigin('example.com'), 'https://example.com');
+    assert.equal(validateHttpsOrigin('  mcp.example.com  '), 'https://mcp.example.com');
+    for (const value of ['http://example.com', 'https:/example.com', 'https:example.com', 'https:///example.com', 'https://user:pass@example.com', 'https://example.com/path', 'https://example.com/?q=1']) {
       assert.throws(() => validateHttpsOrigin(value));
     }
   });
@@ -46,7 +48,7 @@ describe('tunnel foundation', () => {
     assert.equal(manager.getSnapshot().managed, false);
   });
 
-  it('monitors provider health and recovers its status when connectivity returns', async () => {
+  it('marks an actually disconnected provider failed immediately and recovers when it reconnects', async () => {
     let connected = true;
     const warnings: string[] = [];
     const provider: TunnelProvider = {
@@ -67,17 +69,36 @@ describe('tunnel foundation', () => {
     await manager.start();
     assert.equal(manager.getSnapshot().state, 'connected');
     connected = false;
-    assert.equal((await manager.refreshHealth()).state, 'connected');
-    assert.equal((await manager.refreshHealth()).state, 'connected');
-    assert.equal(warnings.length, 2);
-    assert.match(warnings[0] ?? '', /\(1\/3\)/);
-    assert.match(warnings[1] ?? '', /\(2\/3\)/);
     assert.equal((await manager.refreshHealth()).state, 'failed');
+    assert.equal(warnings.length, 0);
     connected = true;
     const recovered = await manager.refreshHealth();
     assert.equal(recovered.state, 'connected');
     assert.equal(recovered.lastError, null);
     assert.ok(recovered.lastConnectedAt);
+    await manager.stop();
+  });
+
+  it('does not treat initial public-edge propagation failures as a dead provider', async () => {
+    let publicChecks = 0;
+    const provider: TunnelProvider = {
+      id: 'cloudflare',
+      prepare: async () => ({ publicOrigin: 'https://quick.trycloudflare.com', session: {} }),
+      start: async () => undefined,
+      isConnected: async () => true,
+      stop: async () => undefined,
+      reconcileLocalOrigin: async () => undefined,
+    };
+    const manager = new TunnelManager({
+      provider,
+      external: { publicOrigin: 'https://manual.example.com' },
+      localPort: 3000,
+      publicHealthCheck: async () => { publicChecks += 1; return false; },
+    });
+    await manager.prepare();
+    await manager.start();
+    assert.equal((await manager.refreshHealth()).state, 'connected');
+    assert.equal(publicChecks, 0);
     await manager.stop();
   });
 
@@ -98,6 +119,7 @@ describe('tunnel foundation', () => {
       localPort: 3000,
       logger: (level, message) => { if (level === 'warn') warnings.push(message); },
       publicHealthCheck: async () => publicReachable,
+      healthGracePeriodMs: 0,
     });
     await manager.prepare();
     await manager.start();

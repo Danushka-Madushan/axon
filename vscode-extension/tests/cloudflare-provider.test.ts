@@ -72,4 +72,22 @@ describe('Cloudflare Quick Tunnel provider', () => {
       await provider.stop();
     }
   });
+
+  it('notifies the extension when the managed cloudflared process exits unexpectedly', async () => {
+    let disconnectedResolve!: () => void;
+    const disconnected = new Promise<void>((resolve) => { disconnectedResolve = resolve; });
+    const provider = new CloudflareTunnelProvider({
+      executablePath: 'cloudflared',
+      readyTimeoutMs: 2_000,
+      onDisconnect: disconnectedResolve,
+      spawnProcess: () => createManagedProcess({
+        executable: process.execPath,
+        args: ['-e', 'console.log("https://short-lived.trycloudflare.com"); setTimeout(() => process.exit(1), 150);'],
+      }),
+    });
+    await provider.prepare('http://127.0.0.1:3000');
+    await disconnected;
+    assert.equal(await provider.isConnected(), false);
+    await provider.stop();
+  });
 });
