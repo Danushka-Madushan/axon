@@ -26,7 +26,10 @@ export function createManagedProcess(options: ManagedSpawnOptions): ManagedProce
   };
   child.stdout?.on('data', (chunk: Buffer | string) => append(chunk, 'info')); child.stderr?.on('data', (chunk: Buffer | string) => append(chunk, 'warn'));
   child.once('close', () => { append('', 'info', true); });
-  const exited = new Promise<{ readonly code: number | null; readonly signal: NodeJS.Signals | null }>(resolve => { child.once('exit', (code, signal) => resolve({ code, signal })); child.once('error', () => resolve({ code: null, signal: null })); });
+  // `exit` can fire before stdout/stderr have been fully drained. Resolve only
+  // after `close`, which guarantees the final stream chunks have been handled
+  // and the pending secret-redaction buffer has been flushed.
+  const exited = new Promise<{ readonly code: number | null; readonly signal: NodeJS.Signals | null }>(resolve => { child.once('close', (code, signal) => resolve({ code, signal })); child.once('error', () => resolve({ code: null, signal: null })); });
   let stopPromise: Promise<void> | undefined;
   const stop = (): Promise<void> => {
     if (stopPromise) return stopPromise;
