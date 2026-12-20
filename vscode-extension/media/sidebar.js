@@ -326,7 +326,7 @@
         : !running
           ? 'Start the server to enable (session-only, resets on stop).'
           : settings.readOnly
-            ? 'Read-only mode is on — mutations remain blocked.'
+            ? 'Read-only mode is on - mutations remain blocked.'
             : 'Skips approval prompts for eligible actions this session.';
     }
     const activeProvider = running ? tunnel.snapshot.provider : tunnel.settings.provider;
