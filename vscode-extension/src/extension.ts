@@ -24,6 +24,7 @@ import { localTunnelOrigin } from './tunnel/types.js';
 import type { TunnelSnapshot } from './tunnel/types.js';
 import { registerVscodeEditorTools } from './editor-tools.js';
 import { migrateLegacyExtensionSettings, migrateLegacyExtensionStorage } from './migrations.js';
+import { showQuickActions } from './commands/quick-actions.js';
 import {
   getSidebarViewId,
   McpIoSidebarProvider,
@@ -666,7 +667,9 @@ function getSidebarState(context: vscode.ExtensionContext): SidebarState {
   const tunnelSettings = readTunnelSettings(context);
   const current = running;
   const snapshot = tunnelRuntimeSnapshot ?? current?.tunnelManager.getSnapshot() ?? createIdleTunnelSnapshot(tunnelSettings, settings);
-  const activePublicUrl = current?.publicUrl ?? (tunnelSettings.provider === 'external' ? settings.publicUrl : snapshot.publicOrigin);
+  const activePublicUrl = tunnelSettings.provider === 'external'
+    ? settings.publicUrl
+    : current && snapshot.state === 'connected' ? current.publicUrl : null;
   const publicEndpoint = activePublicUrl
     ? `${activePublicUrl.replace(/\/$/, '')}/mcp`
     : null;
@@ -948,6 +951,26 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }),
     vscode.commands.registerCommand('mcp-io.showOutput', () => {
       outputChannel?.show(true);
+    }),
+    vscode.commands.registerCommand('mcp-io.quickActions', () => {
+      showQuickActions({
+        getState: () => getSidebarState(context),
+        start: () => serializeTunnelAction(() => startMcpIo(context)),
+        stop: () => serializeTunnelAction(() => stopMcpIo()),
+        restart: () => serializeTunnelAction(() => restartMcpIo(context)),
+        setTurboMode,
+        revealControlCenter: () => sidebar?.reveal(),
+        showStatus: () => {
+          sidebar?.reveal();
+          const state = getSidebarState(context);
+          const message = state.server.status === 'running'
+            ? `MCP-IO is running for ${state.server.workspace ?? 'the selected workspace'} on port ${state.server.port}.`
+            : state.server.status === 'starting' ? 'MCP-IO is starting.' : 'MCP-IO is stopped.';
+          void vscode.window.showInformationMessage(message);
+        },
+        showOutput: revealMcpIoOutput,
+        logError: (message) => logExtension('error', message),
+      });
     }),
   );
   void sidebar.refresh();
