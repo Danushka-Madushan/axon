@@ -1,8 +1,7 @@
-# MCP-IO
-
-<p align="center">
+<div align="center">
   <img src="./icon.svg" alt="MCP-IO logo" width="144" />
-</p>
+  <h1>MCP-IO</h1>
+</div>
 
 <p align="center">
   <strong>A local-first Model Context Protocol server and VS Code control center for AI-assisted development.</strong>
