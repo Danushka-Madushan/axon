@@ -40,6 +40,11 @@ jobs:
       - name: Install root dependencies
         run: npm ci
 
+      # The extension consumes the root package through file:.. . Build its
+      # dist entry point before npm installs/resolves that local dependency.
+      - name: Build root package
+        run: npm run build
+
       - name: Install VS Code extension dependencies
         run: npm ci --prefix vscode-extension
 
