@@ -43,6 +43,11 @@ jobs:
       - name: Install extension dependencies
         run: npm ci
 
+      # The extension consumes the root package through file:.. . Build its
+      # dist entry point before npm installs/resolves that local dependency.
+      - name: Build root package
+        run: npm run build
+
       - name: Run repository checks
         working-directory: .
         run: npm run check
