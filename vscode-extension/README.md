@@ -107,6 +107,10 @@ Non-secret tunnel settings are stored in VS Code extension state. ngrok Authtoke
 
 The Quick Actions picker reports local server and tunnel state separately. It copies the public endpoint only while the public connection is active, otherwise it uses the local endpoint when available. Gemini CLI configuration uses its Streamable HTTP `httpUrl` field; merge the copied `mcpServers` entry into `~/.gemini/settings.json` rather than replacing the file. MCP-IO currently does not support access tokens in URL query parameters, so the tokenized-endpoint entry explains the limitation instead of copying a nonfunctional URL. Turbo Mode uses the same confirmation and session policy as the Control Center. Tunnel-specific setup and controls remain in the Connections sidebar.
 
+## Installing release builds
+
+Release builds are packaged for specific extension-host platforms because the ngrok SDK uses an optional native dependency. Download the VSIX matching the operating system and architecture of the VS Code extension host (not necessarily the desktop UI host when using Remote SSH, WSL or a Dev Container). The current automated release targets Windows x64, Linux x64 with glibc, and the architecture of the macOS runner (x64 or ARM64).
+
 ## Security notes
 
 - Provider credentials are entered through VS Code's host password input, launched from the sidebar. Secret values are never sent in ordinary webview messages.
