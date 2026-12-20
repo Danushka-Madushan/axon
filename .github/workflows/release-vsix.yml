@@ -1,12 +1,5 @@
 name: Release VSIX
 
-# Packages vscode-extension/ and publishes the .vsix as a GitHub Release asset.
-# Marketplace publish is intentionally not included yet.
-#
-# Trigger: push a tag such as v0.1.0, or run manually from the Actions tab.
-# Manual runs still upload the VSIX as a workflow artifact; a GitHub Release
-# is created only for tag pushes.
-
 on:
   push:
     tags:
@@ -20,9 +13,7 @@ jobs:
   vsix:
     name: Package and release VSIX
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: vscode-extension
+
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -36,24 +27,24 @@ jobs:
             package-lock.json
             vscode-extension/package-lock.json
 
+      # Install root dependencies and build the root package first.
       - name: Install server dependencies
-        working-directory: .
         run: npm ci
 
-      - name: Install extension dependencies
-        run: npm ci
-
-      # The extension consumes the root package through file:.. . Build its
-      # dist entry point before npm installs/resolves that local dependency.
       - name: Build root package
         run: npm run build
 
+      # The extension depends on the root package through file:..
+      # Therefore, the root dist/ must exist before this installation.
+      - name: Install extension dependencies
+        working-directory: vscode-extension
+        run: npm ci
+
       - name: Run repository checks
-        working-directory: .
         run: npm run check
 
       - name: Package VSIX
-        # vsce runs vscode:prepublish, which builds the server and bundles the extension.
+        working-directory: vscode-extension
         run: npx --yes @vscode/vsce package --no-git-tag-version
 
       - name: Upload VSIX artifact
