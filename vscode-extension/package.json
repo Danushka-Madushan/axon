@@ -4,6 +4,7 @@
   "description": "Run MCP-IO in VS Code with an integrated control center, editor tools and managed remote tunnels.",
   "version": "0.1.0",
   "publisher": "mcp-io",
+  "icon": "media/mcp-io.png",
   "license": "UNLICENSED",
   "engines": {
     "vscode": "^1.150.0"

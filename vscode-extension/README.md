@@ -12,7 +12,7 @@ Tunnel configuration, credentials and lifecycle actions are available through th
 
 ## Requirements
 
-- Visual Studio Code 1.125.0 or later.
+- Visual Studio Code 1.150.0 or later.
 - Node.js 20.19 or later for building the extension from source.
 - A public HTTPS origin for remote MCP clients. Managed providers can supply this origin automatically.
 - For **ngrok**: an ngrok Authtoken (no CLI binary required).

@@ -1,4 +1,4 @@
-import { forward as defaultForward, SessionBuilder, type Config, type Listener, type Session } from '@ngrok/ngrok';
+import type { Config, Listener, Session } from '@ngrok/ngrok';
 import type { PreparedTunnel, TunnelLogger, TunnelProvider } from '../types.js';
 import { validateHttpsOrigin } from '../url-validation.js';
 
@@ -18,7 +18,10 @@ export type NgrokSessionConnectFn = (authtoken: string) => Promise<Pick<Session,
 /** Validate an Authtoken without opening a public endpoint. */
 export async function validateNgrokAuthtoken(
   authtoken: string,
-  connect: NgrokSessionConnectFn = async (token) => new SessionBuilder().authtoken(token).connect(),
+  connect: NgrokSessionConnectFn = async (token) => {
+    const { SessionBuilder } = await import('@ngrok/ngrok');
+    return new SessionBuilder().authtoken(token).connect();
+  },
 ): Promise<void> {
   const token = authtoken.trim();
   if (!token) throw new Error('Enter an ngrok Authtoken.');
@@ -55,7 +58,10 @@ export class NgrokProvider implements TunnelProvider {
   public constructor(private readonly options: NgrokProviderOptions) {
     if (!options.authtoken.trim()) throw new Error('Save an ngrok Authtoken before starting the tunnel.');
     if (options.reservedDomain?.trim()) normalizeReservedDomain(options.reservedDomain);
-    this.forwardFn = options.forward ?? (async (config: Config): Promise<Listener> => defaultForward(config));
+    this.forwardFn = options.forward ?? (async (config: Config): Promise<Listener> => {
+      const { forward } = await import('@ngrok/ngrok');
+      return forward(config);
+    });
   }
 
   public async prepare(localOrigin: string): Promise<PreparedTunnel> {

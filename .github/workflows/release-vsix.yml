@@ -38,7 +38,9 @@ jobs:
       # Therefore, the root dist/ must exist before this installation.
       - name: Install extension dependencies
         working-directory: vscode-extension
-        run: npm ci
+        # ngrok publishes one optional native package per OS/CPU. Install all
+        # platform variants so the universal VSIX works on Windows, macOS and Linux.
+        run: npm ci --force --include=optional
 
       - name: Run repository checks
         run: npm run check
@@ -46,6 +48,12 @@ jobs:
       - name: Package VSIX
         working-directory: vscode-extension
         run: npx --yes @vscode/vsce package --no-git-tag-version
+
+      - name: Verify cross-platform ngrok native dependencies
+        shell: bash
+        run: |
+          unzip -l vscode-extension/*.vsix | grep -q 'node_modules/@ngrok/ngrok-win32-x64-msvc/'
+          unzip -l vscode-extension/*.vsix | grep -q 'node_modules/@ngrok/ngrok-linux-x64-gnu/'
 
       - name: Upload VSIX artifact
         uses: actions/upload-artifact@v4
