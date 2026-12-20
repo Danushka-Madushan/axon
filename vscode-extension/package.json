@@ -6,7 +6,7 @@
   "publisher": "mcp-io",
   "license": "UNLICENSED",
   "engines": {
-    "vscode": "^1.125.0"
+    "vscode": "^1.150.0"
   },
   "categories": [
     "Other"
