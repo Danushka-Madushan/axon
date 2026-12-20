@@ -140,9 +140,26 @@ export async function resolveExecutable(command: string): Promise<Executable> {
   return { file: command, argsPrefix: [] };
 }
 
+async function waitForChildClose(child: ReturnType<typeof spawn>, timeoutMs: number): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  await new Promise<void>((resolvePromise) => {
+    let settled = false;
+    const finish = (): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      child.removeListener('close', finish);
+      resolvePromise();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    child.once('close', finish);
+  });
+}
+
 export async function terminateProcessTree(child: ReturnType<typeof spawn>): Promise<void> {
   if (!child.pid) {
     child.kill('SIGKILL');
+    await waitForChildClose(child, 1_000);
     return;
   }
 
@@ -156,6 +173,9 @@ export async function terminateProcessTree(child: ReturnType<typeof spawn>): Pro
     } catch {
       child.kill('SIGKILL');
     }
+    // taskkill can return before Node has emitted `close` and released the
+    // child's inherited stdio handles. Wait before callers clean up its cwd.
+    await waitForChildClose(child, 5_000);
     return;
   }
 
@@ -170,6 +190,7 @@ export async function terminateProcessTree(child: ReturnType<typeof spawn>): Pro
   } catch {
     child.kill('SIGKILL');
   }
+  await waitForChildClose(child, 1_000);
 }
 
 function appendBounded(current: Buffer, incoming: Buffer, maximum: number): { value: Buffer; truncated: boolean } {
