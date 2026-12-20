@@ -203,7 +203,7 @@ export function registerWorkspaceProcessTools(server: McpServer, manager: Proces
     async ({ processId, maxBytes }) => {
       try {
         const output = manager.getOutput(processId, maxBytes);
-        return successResult(output, `Process ${processId} — ${output.status}\nSTDOUT:\n${output.stdout}\nSTDERR:\n${output.stderr}`);
+        return successResult(output, `Process ${processId} - ${output.status}\nSTDOUT:\n${output.stdout}\nSTDERR:\n${output.stderr}`);
       } catch (error) {
         return errorResult(error);
       }
@@ -278,7 +278,7 @@ export function registerWorkspaceProcessTools(server: McpServer, manager: Proces
     async () => {
       try {
         const output = manager.list();
-        return successResult(output, `${output.activeCount} of ${output.maximumActive} managed process slots are active.\n${output.processes.map((item) => `${item.processId} ${item.status} — ${item.command} (${item.cwd})`).join('\n')}`);
+        return successResult(output, `${output.activeCount} of ${output.maximumActive} managed process slots are active.\n${output.processes.map((item) => `${item.processId} ${item.status} - ${item.command} (${item.cwd})`).join('\n')}`);
       } catch (error) {
         return errorResult(error);
       }
@@ -332,7 +332,7 @@ export function registerWorkspaceProcessTools(server: McpServer, manager: Proces
           omittedProcessCount: Math.max(0, all.length - selected.length),
         };
         const text = processes.map((item) =>
-          `[${item.processId}] ${item.command} — ${item.status}\nSTDOUT:\n${item.stdout}\nSTDERR:\n${item.stderr}`,
+          `[${item.processId}] ${item.command} - ${item.status}\nSTDOUT:\n${item.stdout}\nSTDERR:\n${item.stderr}`,
         ).join('\n\n') || 'No MCP-IO-managed process output is available.';
         return successResult(result, text);
       } catch (error) {
@@ -359,7 +359,7 @@ export function registerWorkspaceProcessTools(server: McpServer, manager: Proces
     async () => {
       try {
         const output = await manager.listLocalServers();
-        return successResult(output, output.servers.map((item) => `${item.url} — ${item.command} (process ${item.processId})`).join('\n') || 'No listening local servers were detected from managed process output.');
+        return successResult(output, output.servers.map((item) => `${item.url} - ${item.command} (process ${item.processId})`).join('\n') || 'No listening local servers were detected from managed process output.');
       } catch (error) {
         return errorResult(error);
       }

@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { basename } from 'node:path';
 import { Hono } from 'hono';
 import { oauthMetadataResponse, type OAuthMetadata } from '@modelcontextprotocol/server';
 import { z } from 'zod';
@@ -41,6 +42,262 @@ interface AuthorizationCode {
 interface RateBucket {
   count: number;
   resetAt: number;
+}
+
+interface PendingAuth {
+  status: 'pending' | 'approved' | 'denied';
+  redirectUrl: string | null;
+  readonly expiresAt: number;
+}
+
+const PENDING_AUTH_LIFETIME_MS = 2 * 60 * 1000;
+
+function formatClientDisplayName(clientName: string, redirectHost: string): string {
+  const combined = `${clientName} ${redirectHost}`.toLowerCase();
+  if (combined.includes('googleusercontent') || combined.includes('google') || combined.includes('gemini')) {
+    return 'Google';
+  }
+  if (combined.includes('chatgpt') || combined.includes('openai')) {
+    return 'ChatGPT';
+  }
+  if (combined.includes('claude') || combined.includes('anthropic')) {
+    return 'Claude';
+  }
+  const trimmed = clientName.trim();
+  if (trimmed && !trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+    return trimmed;
+  }
+  return redirectHost || 'MCP client';
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function renderApprovalPendingPage(clientDisplayName: string, workspaceName: string, pendingId: string): string {
+  const safeClient = escapeHtml(clientDisplayName);
+  const safeWorkspace = escapeHtml(workspaceName);
+  const safeId = escapeHtml(pendingId);
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Authorize · MCP-IO</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #fafafa;
+      --surface: #ffffff;
+      --border: #e4e4e7;
+      --text: #09090b;
+      --text-muted: #52525b;
+      --text-subtle: #71717a;
+      --ring: #d4d4d8;
+      --ring-top: #18181b;
+      --code-bg: #f4f4f5;
+      --ok: #16a34a;
+      --bad: #dc2626;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #09090b;
+        --surface: #111113;
+        --border: #27272a;
+        --text: #fafafa;
+        --text-muted: #a1a1aa;
+        --text-subtle: #71717a;
+        --ring: #27272a;
+        --ring-top: #e4e4e7;
+        --code-bg: #18181b;
+        --ok: #4ade80;
+        --bad: #f87171;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px 20px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .shell {
+      width: 100%;
+      max-width: 380px;
+    }
+    .brand {
+      margin: 0 0 18px;
+      text-align: center;
+      color: var(--text-subtle);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    .card {
+      padding: 36px 28px 30px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface);
+      text-align: center;
+    }
+    .indicator {
+      position: relative;
+      display: inline-grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      margin: 0 auto 20px;
+    }
+    .spinner {
+      width: 22px;
+      height: 22px;
+      border: 2px solid var(--ring);
+      border-top-color: var(--ring-top);
+      border-radius: 50%;
+      animation: spin .85s linear infinite;
+    }
+    .indicator.ok .spinner,
+    .indicator.bad .spinner {
+      animation: none;
+      border-width: 2px;
+    }
+    .indicator.ok .spinner { border-color: var(--ok); }
+    .indicator.bad .spinner { border-color: var(--bad); }
+    .indicator.ok::after,
+    .indicator.bad::after {
+      position: absolute;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1;
+    }
+    .indicator.ok::after { content: '✓'; color: var(--ok); }
+    .indicator.bad::after { content: '×'; color: var(--bad); font-size: 15px; }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 19px;
+      font-weight: 600;
+      letter-spacing: -.02em;
+      line-height: 1.3;
+    }
+    .lead {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 13.5px;
+      line-height: 1.55;
+    }
+    .lead strong {
+      color: var(--text);
+      font-weight: 500;
+    }
+    .lead code {
+      padding: 1px 6px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      background: var(--code-bg);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+    }
+    .instruction {
+      margin: 22px 0 0;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+    .instruction strong {
+      color: var(--text);
+      font-weight: 500;
+    }
+    .status {
+      margin: 10px 0 0;
+      color: var(--text-subtle);
+      font-size: 12px;
+    }
+    .status.ok { color: var(--ok); }
+    .status.bad { color: var(--bad); }
+    @media (prefers-reduced-motion: reduce) {
+      .spinner { animation: none; border-top-color: var(--ring-top); }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <p class="brand">MCP-IO</p>
+    <main class="card">
+      <div id="indicator" class="indicator" aria-hidden="true">
+        <span class="spinner"></span>
+      </div>
+      <h1 id="title">Waiting for approval</h1>
+      <p id="lead" class="lead"><strong>${safeClient}</strong> wants to connect to <code>${safeWorkspace}</code>.</p>
+      <p id="instruction" class="instruction">Approve this request in the <strong>MCP-IO</strong> sidebar in VS Code.</p>
+      <p id="status" class="status" role="status" aria-live="polite">This page updates automatically.</p>
+    </main>
+  </div>
+  <script>
+    (() => {
+      const id = ${JSON.stringify(safeId)};
+      const titleEl = document.getElementById('title');
+      const leadEl = document.getElementById('lead');
+      const instructionEl = document.getElementById('instruction');
+      const statusEl = document.getElementById('status');
+      const indicatorEl = document.getElementById('indicator');
+      let done = false;
+
+      function finish(state, title, lead, status) {
+        done = true;
+        titleEl.textContent = title;
+        leadEl.textContent = lead;
+        instructionEl.hidden = true;
+        statusEl.textContent = status;
+        statusEl.className = 'status ' + state;
+        indicatorEl.className = 'indicator ' + state;
+      }
+
+      async function poll() {
+        if (done) return;
+        try {
+          const res = await fetch('/authorize/status?id=' + encodeURIComponent(id), { cache: 'no-store' });
+          if (res.status === 404) {
+            finish('bad', 'Request expired', 'This authorization session is no longer active. Start again from your client.', 'Expired');
+            return;
+          }
+          const data = await res.json();
+          if (data.status === 'approved' && data.redirectUrl) {
+            finish('ok', 'Access granted', 'Returning you to your client.', 'Redirecting…');
+            window.location.replace(data.redirectUrl);
+            return;
+          }
+          if (data.status === 'denied' && data.redirectUrl) {
+            finish('bad', 'Access denied', 'This request was declined in VS Code.', 'Redirecting…');
+            window.location.replace(data.redirectUrl);
+            return;
+          }
+        } catch {
+          // Retry on transient tunnel blip.
+        }
+        setTimeout(poll, 1000);
+      }
+      poll();
+    })();
+  </script>
+</body>
+</html>`;
 }
 
 export interface OAuthServerOptions {
@@ -112,12 +369,6 @@ function normalizeResource(value: string): string {
   return url.toString().replace(/\/$/, '');
 }
 
-function redirectWith(urlString: string, values: Record<string, string>): Response {
-  const target = new URL(urlString);
-  for (const [key, value] of Object.entries(values)) target.searchParams.set(key, value);
-  return new Response(null, { status: 302, headers: { location: target.toString(), 'cache-control': 'no-store' } });
-}
-
 async function parseForm(request: Request): Promise<URLSearchParams> {
   const contentType = request.headers.get('content-type') ?? '';
   if (contentType.split(';', 1)[0]?.trim().toLowerCase() !== 'application/x-www-form-urlencoded') {
@@ -169,6 +420,7 @@ export function createOAuthRouter(options: OAuthServerOptions): Hono {
   const approval = options.approvalProvider ?? new TerminalApprovalProvider();
   const codes = new Map<string, AuthorizationCode>();
   const rateBuckets = new Map<string, RateBucket>();
+  const pendingAuths = new Map<string, PendingAuth>();
 
   function rateLimit(key: string, maximum: number, windowMs: number): boolean {
     const now = Date.now();
@@ -186,6 +438,7 @@ export function createOAuthRouter(options: OAuthServerOptions): Hono {
     const now = Date.now();
     for (const [code, item] of codes) if (item.expiresAt <= now) codes.delete(code);
     for (const [key, item] of rateBuckets) if (item.resetAt <= now) rateBuckets.delete(key);
+    for (const [id, item] of pendingAuths) if (item.expiresAt <= now) pendingAuths.delete(id);
   }
 
   async function resolveOAuthClient(clientId: string): Promise<ClientMetadata> {
@@ -320,53 +573,121 @@ export function createOAuthRouter(options: OAuthServerOptions): Hono {
     }
 
     const redirectHost = new URL(redirectUri).hostname;
-    const readScopeMutationNotice = options.config.allowMutationsWithReadScope && !scopes.includes('workspace:write')
-      ? ' This client may also invoke workspace file mutations and shared project-context updates, but every update requires a separate local owner approval.'
-      : '';
-    const accepted = await approval.confirm({
+    const clientDisplayName = formatClientDisplayName(metadata.client_name, redirectHost);
+    const workspaceName = basename(options.config.root) || options.config.root;
+    const scopeSummary = scopes.join(', ');
+    const approvalRequest = {
       action: 'oauth_authorize',
-      summary: `Allow ${metadata.client_name} (${clientId}) to connect to workspace "${options.config.root}" with scopes: ${scopes.join(', ')}.${readScopeMutationNotice} Redirect host: ${redirectHost}.`,
-      paths: ['(workspace access)', redirectUri],
+      summary: `${clientDisplayName} wants to connect to ${workspaceName}.`,
+      paths: [redirectHost],
       undoable: true,
-      warning: 'This grants the remote AI client access to your local workspace through MCP-IO.',
-    });
-    if (!accepted) {
-      emitRuntimeLog(options.runtimeLogger, {
-        level: 'warn',
-        source: 'auth',
-        message: `OAuth authorization denied for ${metadata.client_name}`,
-      });
-      await auditAuth(options.auditLog, 'oauth_authorize', 'denied', clientId);
-      return redirectWith(redirectUri, { error: 'access_denied', state, iss: issuerString });
-    }
-    emitRuntimeLog(options.runtimeLogger, {
-      level: 'info',
-      source: 'auth',
-      message: `OAuth authorization approved for ${metadata.client_name}`,
-    });
-    await auditAuth(options.auditLog, 'oauth_authorize', 'success', clientId);
-
-    const rawCode = opaque();
-    const record: AuthorizationCode = {
-      codeHash: hash(rawCode),
-      clientId,
-      redirectUri,
-      codeChallenge: challenge,
-      scopes,
-      resource: normalizedResource,
-      refreshTokenAllowed: metadata.grant_types?.includes('refresh_token') === true && scopes.includes('offline_access'),
-      expiresAt: Date.now() + AUTH_CODE_LIFETIME_MS,
-      createdAt: Date.now(),
+      warning: `Scopes: ${scopeSummary}`,
     };
-    if (codes.size >= 2_000) prune();
-    if (codes.size >= 2_000) return errorResponse('temporarily_unavailable', 'The authorization server is busy. Try again later.', 503);
-    codes.set(hash(rawCode), record);
-    emitRuntimeLog(options.runtimeLogger, {
-      level: 'info',
-      source: 'auth',
-      message: `OAuth authorization code issued for ${metadata.client_name}`,
-    });
-    return redirectWith(redirectUri, { code: rawCode, state, iss: issuerString });
+
+    const finalizeAuthorization = async (accepted: boolean): Promise<string> => {
+      if (!accepted) {
+        emitRuntimeLog(options.runtimeLogger, {
+          level: 'warn',
+          source: 'auth',
+          message: `OAuth authorization denied for ${clientDisplayName}`,
+        });
+        await auditAuth(options.auditLog, 'oauth_authorize', 'denied', clientId);
+        const deniedUrl = new URL(redirectUri);
+        deniedUrl.searchParams.set('error', 'access_denied');
+        deniedUrl.searchParams.set('state', state);
+        deniedUrl.searchParams.set('iss', issuerString);
+        return deniedUrl.toString();
+      }
+      emitRuntimeLog(options.runtimeLogger, {
+        level: 'info',
+        source: 'auth',
+        message: `OAuth authorization approved for ${clientDisplayName}`,
+      });
+      await auditAuth(options.auditLog, 'oauth_authorize', 'success', clientId);
+
+      const rawCode = opaque();
+      const record: AuthorizationCode = {
+        codeHash: hash(rawCode),
+        clientId,
+        redirectUri,
+        codeChallenge: challenge,
+        scopes,
+        resource: normalizedResource,
+        refreshTokenAllowed: metadata.grant_types?.includes('refresh_token') === true && scopes.includes('offline_access'),
+        expiresAt: Date.now() + AUTH_CODE_LIFETIME_MS,
+        createdAt: Date.now(),
+      };
+      if (codes.size >= 2_000) prune();
+      if (codes.size >= 2_000) throw new Error('The authorization server is busy. Try again later.');
+      codes.set(hash(rawCode), record);
+      emitRuntimeLog(options.runtimeLogger, {
+        level: 'info',
+        source: 'auth',
+        message: `OAuth authorization code issued for ${clientDisplayName}`,
+      });
+      const approvedUrl = new URL(redirectUri);
+      approvedUrl.searchParams.set('code', rawCode);
+      approvedUrl.searchParams.set('state', state);
+      approvedUrl.searchParams.set('iss', issuerString);
+      return approvedUrl.toString();
+    };
+
+    const wantsHtml = (context.req.header('accept') ?? '').includes('text/html');
+    if (wantsHtml) {
+      if (pendingAuths.size >= 200) prune();
+      if (pendingAuths.size >= 200) {
+        return errorResponse('temporarily_unavailable', 'The authorization server is busy. Try again later.', 503);
+      }
+      const pendingId = opaque();
+      const pending: PendingAuth = {
+        status: 'pending',
+        redirectUrl: null,
+        expiresAt: Date.now() + PENDING_AUTH_LIFETIME_MS,
+      };
+      pendingAuths.set(pendingId, pending);
+      void approval.confirm(approvalRequest)
+        .then(async (accepted) => {
+          const redirectUrl = await finalizeAuthorization(accepted);
+          pending.status = accepted ? 'approved' : 'denied';
+          pending.redirectUrl = redirectUrl;
+        })
+        .catch(() => {
+          pending.status = 'denied';
+          const deniedUrl = new URL(redirectUri);
+          deniedUrl.searchParams.set('error', 'server_error');
+          deniedUrl.searchParams.set('state', state);
+          deniedUrl.searchParams.set('iss', issuerString);
+          pending.redirectUrl = deniedUrl.toString();
+        });
+      return context.html(renderApprovalPendingPage(clientDisplayName, workspaceName, pendingId), 200, {
+        'cache-control': 'no-store',
+        pragma: 'no-cache',
+        'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'",
+      });
+    }
+
+    const accepted = await approval.confirm(approvalRequest);
+    let targetUrl: string;
+    try {
+      targetUrl = await finalizeAuthorization(accepted);
+    } catch (error) {
+      return errorResponse('temporarily_unavailable', error instanceof Error ? error.message : 'The authorization server is busy.', 503);
+    }
+    return new Response(null, { status: 302, headers: { location: targetUrl, 'cache-control': 'no-store' } });
+  });
+
+  app.get('/authorize/status', (context) => {
+    prune();
+    const id = one(new URL(context.req.url).searchParams, 'id');
+    if (!id) return errorResponse('invalid_request', 'Missing authorization id.');
+    const pending = pendingAuths.get(id);
+    if (!pending) return context.json({ status: 'expired' }, 404, { 'cache-control': 'no-store' });
+    if (pending.status !== 'pending') {
+      const payload = { status: pending.status, redirectUrl: pending.redirectUrl };
+      pendingAuths.delete(id);
+      return context.json(payload, 200, { 'cache-control': 'no-store' });
+    }
+    return context.json({ status: 'pending' }, 200, { 'cache-control': 'no-store' });
   });
 
   app.post('/token', async (context) => {

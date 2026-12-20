@@ -305,7 +305,7 @@ export const registerVscodeEditorTools: EditorToolRegistrar = (server, workspace
           truncated: (symbols?.length ?? 0) > output.length || output.length >= MAX_SYMBOLS,
         };
         return successResult(result, output.map((item) =>
-          `${item.kind} ${item.name}${item.parent ? ` (inside ${item.parent})` : ''} — ${item.path}:${item.range.start.line}:${item.range.start.character}`,
+          `${item.kind} ${item.name}${item.parent ? ` (inside ${item.parent})` : ''} - ${item.path}:${item.range.start.line}:${item.range.start.character}`,
         ).join('\n') || 'No document symbols were returned by the active VS Code language providers.');
       } catch (error) {
         return errorResult(error);
@@ -512,7 +512,7 @@ export const registerVscodeEditorTools: EditorToolRegistrar = (server, workspace
             character: editor.selection.active.character + 1,
           },
         };
-        return successResult(result, `${path} (${result.languageId}) — cursor ${result.cursor.line}:${result.cursor.character}${result.selection.isEmpty ? '' : `, selection ${result.selection.start.line}:${result.selection.start.character}–${result.selection.end.line}:${result.selection.end.character}`}`);
+        return successResult(result, `${path} (${result.languageId}) - cursor ${result.cursor.line}:${result.cursor.character}${result.selection.isEmpty ? '' : `, selection ${result.selection.start.line}:${result.selection.start.character}–${result.selection.end.line}:${result.selection.end.character}`}`);
       } catch (error) {
         return errorResult(error);
       }

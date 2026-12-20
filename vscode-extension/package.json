@@ -1,7 +1,7 @@
 {
   "name": "mcp-io-vscode",
   "displayName": "MCP-IO",
-  "description": "Run the MCP-IO server inside VS Code with an integrated control center and editor tools.",
+  "description": "Run MCP-IO in VS Code with an integrated control center, editor tools and managed remote tunnels.",
   "version": "0.1.0",
   "publisher": "mcp-io",
   "license": "UNLICENSED",
@@ -16,6 +16,7 @@
   "files": [
     "dist/**",
     "media/**",
+    "node_modules/@ngrok/**",
     "README.md",
     "package.json"
   ],
@@ -68,12 +69,12 @@
           "default": 3000,
           "minimum": 1,
           "maximum": 65535,
-          "description": "Loopback port for the MCP-IO HTTP server. Your HTTPS tunnel must forward to this port."
+          "description": "Loopback port for the MCP-IO HTTP server and forwarding target used by the selected tunnel provider."
         },
         "mcp-io.publicUrl": {
           "type": "string",
           "default": "",
-          "description": "Stable public HTTPS origin used for OAuth. The tunnel itself is configured separately."
+          "description": "Public HTTPS origin used by Manual mode. Managed ngrok or Cloudflare providers supply their own origin."
         },
         "mcp-io.readOnly": {
           "type": "boolean",
@@ -137,16 +138,19 @@
     }
   },
   "scripts": {
-    "compile": "tsc -p . && esbuild out/extension.js --bundle --platform=node --format=cjs --external:vscode --outfile=dist/extension.js --sourcemap",
+    "compile": "tsc -p . && esbuild out/extension.js --bundle --platform=node --format=cjs --external:vscode --external:@ngrok/ngrok --outfile=dist/extension.js --sourcemap",
     "watch": "tsc -p . --watch",
     "vscode:prepublish": "npm --prefix .. run build && npm run compile"
   },
   "devDependencies": {
-    "mcp-io": "file:..",
-    "zod": "4.6.7",
     "@types/node": "24.19.5",
     "@types/vscode": "1.150.0",
     "esbuild": "0.28.2",
-    "typescript": "7.0.2"
+    "mcp-io": "file:..",
+    "typescript": "7.0.2",
+    "zod": "4.6.7"
+  },
+  "dependencies": {
+    "@ngrok/ngrok": "^1.8.1"
   }
 }
