@@ -981,6 +981,41 @@ details[open] summary {
   }
 }
 
+.turbo-card {
+  display: grid;
+  gap: 8px;
+}
+
+.turbo-card.active {
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--line));
+}
+
+.turbo-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.turbo-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.turbo-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+button.turbo-button {
+  width: auto;
+  min-height: 28px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;

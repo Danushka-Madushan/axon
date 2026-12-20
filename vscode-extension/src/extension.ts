@@ -684,6 +684,7 @@ function getSidebarState(context: vscode.ExtensionContext): SidebarState {
       localEndpoint: current ? `http://127.0.0.1:${current.port}/mcp` : null,
       publicEndpoint,
       restartRequired: current !== undefined && current.settingsSignature !== settingsSignature(settings, tunnelSettings),
+      turboMode: current?.approvalProvider.isTurboModeEnabled() ?? false,
     },
     settings,
     tunnel: {
@@ -832,6 +833,45 @@ async function removeTunnelCredential(context: vscode.ExtensionContext, provider
   logExtension('info', 'ngrok credential removed from VS Code SecretStorage.');
 }
 
+async function setTurboMode(enabled: boolean): Promise<boolean> {
+  const current = running;
+  if (!current) {
+    if (enabled) throw new Error('Start MCP-IO before enabling Turbo Mode.');
+    return false;
+  }
+  if (!enabled) {
+    const active = current.approvalProvider.setTurboMode(false);
+    logExtension('info', 'Turbo Mode disabled for the active session.');
+    return active;
+  }
+  const settings = readSidebarSettings();
+  if (settings.readOnly) {
+    throw new Error('Turbo Mode cannot bypass read-only mode. Turn off read-only mode first.');
+  }
+  const choice = await vscode.window.showWarningMessage(
+    'Enable Turbo Mode for this session?',
+    {
+      modal: true,
+      detail: 'Eligible operations will run without per-operation approval prompts. Read-only mode, execution policy, OAuth scopes, workspace boundaries, protected paths, command allow/deny rules, and timeouts remain enforced. OAuth connection requests still require manual approval.',
+    },
+    'Enable Turbo Mode',
+  );
+  if (choice !== 'Enable Turbo Mode') {
+    return current.approvalProvider.isTurboModeEnabled();
+  }
+  if (running !== current) {
+    throw new Error('The MCP-IO session changed before Turbo Mode could be enabled.');
+  }
+  if (readSidebarSettings().readOnly) {
+    throw new Error('Turbo Mode cannot bypass read-only mode. Turn off read-only mode first.');
+  }
+  const active = current.approvalProvider.setTurboMode(true);
+  if (active) {
+    logExtension('warn', 'Turbo Mode enabled for the active session.');
+  }
+  return active;
+}
+
 async function checkTunnelCli(context: vscode.ExtensionContext): Promise<void> {
   await refreshTunnelCliState(context);
   const provider = readTunnelSettings(context).provider;
@@ -871,6 +911,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     removeTunnelCredential: (provider) => removeTunnelCredential(context, provider),
     checkTunnelCli: () => checkTunnelCli(context),
     checkTunnelConfiguration: () => checkTunnelConfiguration(context),
+    setTurboMode: (enabled) => setTurboMode(enabled),
     resolveApproval: (id, approved) => running?.approvalProvider.resolve(id, approved) ?? false,
   });
 
