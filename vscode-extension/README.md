@@ -99,12 +99,13 @@ Non-secret tunnel settings are stored in VS Code extension state. ngrok Authtoke
 
 ## Commands
 
+- `MCP-IO: Quick Actions` - open the native Command Palette action picker for status, endpoint/config copying, Control Center navigation, Turbo Mode and server lifecycle.
 - `MCP-IO: Start Server`
 - `MCP-IO: Stop Server`
 - `MCP-IO: Restart Server`
 - `MCP-IO: Show Output`
 
-Tunnel-specific actions are available from the Connections sidebar.
+The Quick Actions picker reports local server and tunnel state separately. It copies the public endpoint only while the public connection is active, otherwise it uses the local endpoint when available. Gemini CLI configuration uses its Streamable HTTP `httpUrl` field; merge the copied `mcpServers` entry into `~/.gemini/settings.json` rather than replacing the file. MCP-IO currently does not support access tokens in URL query parameters, so the tokenized-endpoint entry explains the limitation instead of copying a nonfunctional URL. Turbo Mode uses the same confirmation and session policy as the Control Center. Tunnel-specific setup and controls remain in the Connections sidebar.
 
 ## Security notes
 

@@ -59,6 +59,10 @@
       {
         "command": "mcp-io.showOutput",
         "title": "MCP-IO: Show Output"
+      },
+      {
+        "command": "mcp-io.quickActions",
+        "title": "MCP-IO: Quick Actions"
       }
     ],
     "configuration": {
