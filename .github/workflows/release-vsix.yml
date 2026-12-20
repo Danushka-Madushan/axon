@@ -10,15 +10,27 @@ permissions:
   contents: write
 
 jobs:
-  vsix:
-    name: Package and release VSIX
-    runs-on: ubuntu-latest
+  package:
+    name: Package VSIX (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: win32-x64
+            native_package: node_modules/@ngrok/ngrok-win32-x64-msvc/
+          - os: ubuntu-latest
+            target: linux-x64
+            native_package: node_modules/@ngrok/ngrok-linux-x64-gnu/
+          - os: macos-latest
+            target: macos
+    runs-on: ${{ matrix.os }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Setup Node.js 24
+      - name: Set up Node.js 24
         uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -27,46 +39,73 @@ jobs:
             package-lock.json
             vscode-extension/package-lock.json
 
-      # Install root dependencies and build the root package first.
+      # Build the local package before installing the extension's file:.. dependency.
       - name: Install server dependencies
         run: npm ci
 
       - name: Build root package
         run: npm run build
 
-      # The extension depends on the root package through file:..
-      # Therefore, the root dist/ must exist before this installation.
       - name: Install extension dependencies
         working-directory: vscode-extension
-        # ngrok publishes one optional native package per OS/CPU. Install all
-        # platform variants so the universal VSIX works on Windows, macOS and Linux.
-        run: npm ci --force --include=optional
+        run: npm ci
 
       - name: Run repository checks
         run: npm run check
 
-      - name: Package VSIX
-        working-directory: vscode-extension
-        run: npx --yes @vscode/vsce package --no-git-tag-version
-
-      - name: Verify cross-platform ngrok native dependencies
+      - name: Resolve macOS architecture target
+        id: platform
         shell: bash
         run: |
-          unzip -l vscode-extension/*.vsix | grep -q 'node_modules/@ngrok/ngrok-win32-x64-msvc/'
-          unzip -l vscode-extension/*.vsix | grep -q 'node_modules/@ngrok/ngrok-linux-x64-gnu/'
+          if [[ "${{ matrix.target }}" == "macos" ]]; then
+            case "$(uname -m)" in
+              arm64) target=darwin-arm64; native_package='node_modules/@ngrok/ngrok-darwin-arm64/' ;;
+              x86_64) target=darwin-x64; native_package='node_modules/@ngrok/ngrok-darwin-x64/' ;;
+              *) echo "Unsupported macOS runner architecture: $(uname -m)"; exit 1 ;;
+            esac
+          else
+            target="${{ matrix.target }}"
+            native_package="${{ matrix.native_package }}"
+          fi
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+          echo "native_package=$native_package" >> "$GITHUB_OUTPUT"
+
+      - name: Package target-specific VSIX
+        working-directory: vscode-extension
+        shell: bash
+        run: npx --yes @vscode/vsce package --target "${{ steps.platform.outputs.target }}" --no-git-tag-version
+
+      - name: Verify ngrok native dependency is included
+        shell: bash
+        run: |
+          vsix_file=$(find vscode-extension -maxdepth 1 -name '*.vsix' -print -quit)
+          test -n "$vsix_file"
+          unzip -l "$vsix_file" | grep -Fq '${{ steps.platform.outputs.native_package }}'
 
       - name: Upload VSIX artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mcp-io-vscode
+          name: mcp-io-${{ steps.platform.outputs.target }}
           path: vscode-extension/*.vsix
           if-no-files-found: error
 
-      - name: Attach VSIX to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download platform VSIX artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: mcp-io-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Attach VSIX files to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: vscode-extension/*.vsix
+          files: release-assets/*.vsix
           generate_release_notes: true
           fail_on_unmatched_files: true
         env:
