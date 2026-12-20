@@ -76,11 +76,21 @@ jobs:
         run: npx --yes @vscode/vsce package --target "${{ steps.platform.outputs.target }}" --no-git-tag-version
 
       - name: Verify ngrok native dependency is included
-        shell: bash
+        shell: pwsh
         run: |
-          vsix_file=$(find vscode-extension -maxdepth 1 -name '*.vsix' -print -quit)
-          test -n "$vsix_file"
-          unzip -l "$vsix_file" | grep -Fq '${{ steps.platform.outputs.native_package }}'
+          $vsix = Get-ChildItem 'vscode-extension/*.vsix' | Select-Object -First 1
+          if (-not $vsix) { throw 'No VSIX package was produced.' }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($vsix.FullName)
+          try {
+            $expected = '${{ steps.platform.outputs.native_package }}'.Replace('\\', '/')
+            $found = $archive.Entries | Where-Object { $_.FullName.Replace('\\', '/').Contains($expected) } | Select-Object -First 1
+            if (-not $found) { throw "VSIX is missing expected ngrok native package path: $expected" }
+            Write-Host "Verified native package path in $($vsix.Name): $expected"
+          }
+          finally {
+            $archive.Dispose()
+          }
 
       - name: Upload VSIX artifact
         uses: actions/upload-artifact@v4
