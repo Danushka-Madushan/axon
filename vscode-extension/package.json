@@ -2,8 +2,12 @@
   "name": "axon-vscode",
   "displayName": "axon",
   "description": "Run axon in VS Code with an integrated control center, editor tools and managed remote tunnels.",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "publisher": "axon",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Danushka-Madushan/axon.git"
+  },
   "icon": "media/axon.png",
   "license": "SEE LICENSE IN LICENSE",
   "engines": {
@@ -19,6 +23,7 @@
     "media/**",
     "node_modules/@ngrok/**",
     "README.md",
+    "LICENSE",
     "package.json"
   ],
   "activationEvents": [
