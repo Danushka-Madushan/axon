@@ -70,7 +70,6 @@ describe('workspace path policy', () => {
     await assert.rejects(resolveWorkspacePath(workspace, '.git/config', { operation: 'write' }), { code: 'SENSITIVE_PATH' });
     await assert.rejects(resolveWorkspacePath(workspace, '.axon/state.json', { operation: 'write' }), { code: 'SENSITIVE_PATH' });
     await assert.rejects(resolveWorkspacePath(workspace, '.axon/state.json', { operation: 'write' }), { code: 'SENSITIVE_PATH' });
-    await assert.rejects(resolveWorkspacePath(workspace, '.localbridge/state.json', { operation: 'write' }), { code: 'SENSITIVE_PATH' });
   });
 
   it('rejects a file with multiple hard links by default', async () => {

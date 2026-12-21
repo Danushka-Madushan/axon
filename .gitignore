@@ -159,8 +159,5 @@ vite.config.ts.timestamp-*
 # axon runtime state (kept outside the workspace in production)
 .axon/
 
-# Legacy runtime state retained for automatic migration
-.localbridge/
-
 # Internal project planning notes (kept locally, not published)
 /goal.md

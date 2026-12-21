@@ -23,7 +23,6 @@ import { VscodeSecretStore } from './tunnel/vscode-secrets.js';
 import { localTunnelOrigin } from './tunnel/types.js';
 import type { TunnelSnapshot } from './tunnel/types.js';
 import { registerVscodeEditorTools } from './editor-tools.js';
-import { migrateLegacyExtensionSettings, migrateLegacyExtensionStorage } from './migrations.js';
 import { showQuickActions } from './commands/quick-actions.js';
 import {
   getSidebarViewId,
@@ -893,11 +892,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(outputChannel);
   logExtension('info', 'axon VS Code extension activated.');
 
-  await migrateLegacyExtensionStorage(context);
-  const migratedSettings = await migrateLegacyExtensionSettings(context);
-  if (migratedSettings > 0) {
-    void vscode.window.showInformationMessage(`axon migrated ${migratedSettings} setting(s) from the previous extension configuration.`);
-  }
   await refreshTunnelCredentialState(context);
   await refreshTunnelCliState(context);
 

@@ -25,7 +25,6 @@ const ignoredDirectoryNames = new Set([
 const protectedDirectoryNames = new Set([
   '.git',
   '.axon',
-  '.localbridge',
   '.ssh',
   '.aws',
   '.azure',
@@ -82,5 +81,5 @@ export function isProtectedWritePath(relativePath: string): boolean {
   return relativePath
     .split(/[\\/]+/)
     .filter(Boolean)
-    .some((part) => ['.git', '.axon', '.localbridge'].includes(part.toLowerCase()));
+    .some((part) => ['.git', '.axon'].includes(part.toLowerCase()));
 }

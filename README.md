@@ -217,7 +217,7 @@ Copy .env.example to .env and adjust the values as needed. The CLI also accepts 
 
 axon stores OAuth records, undo history, project context and audit data outside the selected workspace, under ~/.axon/ (on Windows, under your user home directory).
 
-Existing state from the previous `.localbridge/` directory is migrated when safe. If more than one legacy state directory contains data, axon stops rather than merging or overwriting either directory. Back up and reconcile the data manually before restarting.
+A fresh installation creates this directory automatically.
 
 Workspace tools protect axon's state directory, .git, common credential locations and secret-like files from ordinary access.
 

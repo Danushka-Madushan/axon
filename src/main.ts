@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import 'dotenv/config';
 import { homedir } from 'node:os';
+import { chmod, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseConfig, getHelpText } from './config/parse.js';
 import { createWorkspace } from './core/workspace.js';
-import { migrateStateDirectory } from './core/state-directory.js';
 import { createHttpApp, startHttpServer } from './server/http.js';
 
 async function main(): Promise<void> {
@@ -15,10 +15,9 @@ async function main(): Promise<void> {
   }
 
   const workspace = await createWorkspace(parsed.config.root);
-  const stateDirectory = await migrateStateDirectory(
-    join(homedir(), '.localbridge'),
-    join(homedir(), '.axon'),
-  );
+  const stateDirectory = join(homedir(), '.axon');
+  await mkdir(stateDirectory, { recursive: true, mode: 0o700 });
+  if (process.platform !== 'win32') await chmod(stateDirectory, 0o700);
   const http = createHttpApp({ config: parsed.config, workspace, stateDirectory });
   const server = await startHttpServer(http.app, parsed.config.port).catch(async (error: unknown) => {
     await http.close();
