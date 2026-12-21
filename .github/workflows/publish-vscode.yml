@@ -108,4 +108,4 @@ jobs:
       - name: Publish to Visual Studio Marketplace
         working-directory: vscode-extension
         shell: bash
-        run: npx --yes @vscode/vsce@4.0.2 publish --target "${{ steps.platform.outputs.target }}" --oidc
+        run: npx --yes @vscode/vsce publish --target "${{ steps.platform.outputs.target }}" --oidc
