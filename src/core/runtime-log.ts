@@ -26,11 +26,11 @@ export function emitRuntimeLog(logger: RuntimeLogger | undefined, event: Runtime
     return code < 32 || (code >= 127 && code <= 159) ? ' ' : character;
   }).join('')
     .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [REDACTED]')
-    .replace(/(access_token|refresh_token|client_secret|password|code_verifier|token)\s*[=:]\s*[^\s&,;]+/gi, '$1=[REDACTED]')
+    .replace(/((?:token|(?:auth|access|refresh|id)[_-]?token)|client[_-]?secret|api[_-]?key|password|passwd|credential|secret|private[_-]?key|cookie|code_verifier)\s*[=:]\s*[^\s&,;]+/gi, '$1=[REDACTED]')
     .replace(/https?:\/\/[^\s/@:]+:[^\s/@]+@/gi, 'https://[REDACTED]@')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, 1_000);
+    .slice(0, 8_000);
 
   try {
     logger({ ...event, message });

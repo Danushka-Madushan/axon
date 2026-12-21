@@ -33,10 +33,11 @@ export function attachToolAudit(server: McpServer, audit: AuditLog, runtimeLogge
     const wrapped = async (...callbackArgs: unknown[]): Promise<unknown> => {
       const startedAt = Date.now();
       const input = callbackArgs[0];
+      const parameterSummary = formatToolInputForLog(input);
       emitRuntimeLog(runtimeLogger, {
         level: 'info',
         source: 'tool',
-        message: `MCP tool invoked: ${name}`,
+        message: `MCP tool invoked: ${name} | parameters: ${parameterSummary}`,
       });
       try {
         const result: unknown = await callback(...callbackArgs);
@@ -58,10 +59,11 @@ export function attachToolAudit(server: McpServer, audit: AuditLog, runtimeLogge
             ? { exitCode: structured['exitCode'] as number | null }
             : {}),
         }).catch(() => undefined);
+        const resultSummary = formatToolInputForLog(structured);
         emitRuntimeLog(runtimeLogger, {
           level: outcome === 'error' ? 'error' : 'info',
           source: 'tool',
-          message: `MCP tool ${outcome}: ${name} (${durationMs}ms)`,
+          message: `MCP tool ${outcome}: ${name} (${durationMs}ms) | result: ${resultSummary}`,
         });
         return result;
       } catch (error) {
@@ -75,7 +77,7 @@ export function attachToolAudit(server: McpServer, audit: AuditLog, runtimeLogge
         emitRuntimeLog(runtimeLogger, {
           level: 'error',
           source: 'tool',
-          message: `MCP tool failed: ${name} (${Date.now() - startedAt}ms)`,
+          message: `MCP tool failed: ${name} (${Date.now() - startedAt}ms) | parameters: ${parameterSummary}`,
         });
         throw error;
       }
@@ -88,11 +90,55 @@ export function attachToolAudit(server: McpServer, audit: AuditLog, runtimeLogge
 function redact(value: string): string {
   return value
     .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [REDACTED]')
-    .replace(/(access_token|refresh_token|client_secret|password|token)\s*[=:]\s*[^\s&,;]+/gi, '$1=[REDACTED]')
+    .replace(/((?:token|(?:auth|access|refresh|id)[_-]?token)|client[_-]?secret|api[_-]?key|password|passwd|credential|secret|private[_-]?key|cookie|code[_-]?verifier)\s*[=:]\s*[^\s&,;]+/gi, '$1=[REDACTED]')
+    .replace(/https?:\/\/[^\s/@:]+:[^\s/@]+@/gi, 'https://[REDACTED]@')
     .replace(/[\r\n\0]/g, ' ')
-    .slice(0, 1_000);
+    .slice(0, 2_000);
 }
 
+const SENSITIVE_INPUT_KEY = /(?:authorization|token|auth.?token|access.?token|refresh.?token|client.?secret|api.?key|password|passwd|credential|secret|private.?key|cookie|code.?verifier)/i;
+const TEXT_PAYLOAD_INPUT_KEY = /^(?:content|oldString|newString|patch|diff|text|data|input|body|stdout|stderr|output)$/i;
+const SENSITIVE_ARGUMENT_FLAG = /^--?(?:token|auth[-_]?token|access[-_]?token|refresh[-_]?token|password|passwd|secret|api[-_]?key|credential|private[-_]?key)$/i;
+
+function safeToolInputValue(value: unknown, key = ''): unknown {
+  if (SENSITIVE_INPUT_KEY.test(key)) return '[REDACTED]';
+  if (typeof value === 'string') {
+    if (TEXT_PAYLOAD_INPUT_KEY.test(key)) {
+      return `[payload omitted: ${value.length} characters, ${value.split('\n').length} lines]`;
+    }
+    return redact(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item, index) => {
+      const previous = value[index - 1];
+      if (typeof previous === 'string' && SENSITIVE_ARGUMENT_FLAG.test(previous)) return '[REDACTED]';
+      return safeToolInputValue(item);
+    });
+  }
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([childKey, childValue]) => [
+        childKey,
+        safeToolInputValue(childValue, childKey),
+      ]),
+    );
+  }
+  if (typeof value === 'bigint') return value.toString();
+  if (value === undefined) return '[undefined]';
+  return value;
+}
+
+/** Return useful tool parameters for local diagnostics without logging secrets or file bodies. */
+export function formatToolInputForLog(input: unknown): string {
+  let serialized: string;
+  try {
+    serialized = JSON.stringify(safeToolInputValue(input)) ?? String(input);
+  } catch {
+    serialized = '[parameters unavailable: input could not be serialized]';
+  }
+  const maximum = 6_000;
+  return serialized.length > maximum ? `${serialized.slice(0, maximum)}… [truncated]` : serialized;
+}
 export class AuditLog {
   private readonly filePath: string;
   private queue: Promise<void> = Promise.resolve();
@@ -140,7 +186,7 @@ export class AuditLog {
     await mkdir(directory, { recursive: true, mode: 0o700 });
     const info = await lstat(directory);
     if (!info.isDirectory() || info.isSymbolicLink()) {
-      throw new Error('The MCP-IO audit directory must be a real directory.');
+      throw new Error('The axon audit directory must be a real directory.');
     }
     if (process.platform !== 'win32') await chmod(directory, 0o700);
   }
@@ -154,7 +200,7 @@ export class AuditLog {
       throw error;
     }
     if (!info.isFile() || info.isSymbolicLink() || info.nlink > 1) {
-      throw new Error('The MCP-IO audit path is not a regular single-link file.');
+      throw new Error('The axon audit path is not a regular single-link file.');
     }
     if (info.size < MAX_AUDIT_BYTES) return;
 

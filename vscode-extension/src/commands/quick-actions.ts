@@ -30,7 +30,7 @@ export interface QuickActionsContext {
 
 export function showQuickActions(context: QuickActionsContext): void {
   const picker = vscode.window.createQuickPick<QuickActionItem>();
-  picker.title = 'MCP-IO · Quick Actions';
+  picker.title = 'axon · Quick Actions';
   picker.placeholder = 'Search actions…';
   picker.matchOnDescription = true;
   picker.matchOnDetail = true;
@@ -54,7 +54,7 @@ export function showQuickActions(context: QuickActionsContext): void {
     void runAction(item.action, context).catch((error: unknown) => {
       const detail = error instanceof Error ? error.message : 'The action could not be completed.';
       context.logError(`Quick Action failed: ${detail}`);
-      void vscode.window.showErrorMessage(`MCP-IO: ${detail}`);
+      void vscode.window.showErrorMessage(`axon: ${detail}`);
     }).finally(() => {
       busy = false;
       if (!disposed) {
@@ -81,17 +81,17 @@ async function runAction(action: QuickAction, context: QuickActionsContext): Pro
   switch (action) {
     case 'copy-endpoint': {
       const selected = selectMcpEndpoint(state);
-      if (!selected) throw new Error('No usable MCP endpoint is available. Start MCP-IO or configure a connection first.');
+      if (!selected) throw new Error('No usable MCP endpoint is available. Start axon or configure a connection first.');
       await vscode.env.clipboard.writeText(selected.endpoint);
-      void vscode.window.showInformationMessage(`MCP-IO ${selected.target} MCP endpoint copied.`);
+      void vscode.window.showInformationMessage(`axon ${selected.target} MCP endpoint copied.`);
       return;
     }
     case 'copy-token-endpoint':
-      void vscode.window.showWarningMessage('MCP-IO does not support access tokens in URL query parameters. Use a client that supports OAuth Bearer authentication.');
+      void vscode.window.showWarningMessage('axon does not support access tokens in URL query parameters. Use a client that supports OAuth Bearer authentication.');
       return;
     case 'copy-gemini-config': {
       const selected = selectMcpEndpoint(state);
-      if (!selected) throw new Error('No usable MCP endpoint is available. Start MCP-IO or configure a connection first.');
+      if (!selected) throw new Error('No usable MCP endpoint is available. Start axon or configure a connection first.');
       await vscode.env.clipboard.writeText(buildGeminiCliConfig(selected.endpoint));
       void vscode.window.showInformationMessage('Gemini CLI configuration copied. Merge the mcpServers entry into ~/.gemini/settings.json; keep your other settings.');
       return;
@@ -100,15 +100,15 @@ async function runAction(action: QuickAction, context: QuickActionsContext): Pro
       context.revealControlCenter();
       return;
     case 'toggle-turbo':
-      if (state.server.status !== 'running') throw new Error('Start MCP-IO before enabling Turbo Mode.');
+      if (state.server.status !== 'running') throw new Error('Start axon before enabling Turbo Mode.');
       {
         const active = await context.setTurboMode(!state.server.turboMode);
-        if (active) void vscode.window.showInformationMessage('MCP-IO Turbo Mode is On for this session.');
-        else if (state.server.turboMode) void vscode.window.showInformationMessage('MCP-IO Turbo Mode is Off. Approval prompts are restored.');
+        if (active) void vscode.window.showInformationMessage('axon Turbo Mode is On for this session.');
+        else if (state.server.turboMode) void vscode.window.showInformationMessage('axon Turbo Mode is Off. Approval prompts are restored.');
       }
       return;
     case 'open-settings':
-      await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:mcp-io.mcp-io-vscode');
+      await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:axon.axon-vscode');
       return;
     case 'start':
       await context.start();

@@ -1,13 +1,13 @@
 import * as vscode from 'vscode';
-import { basename } from 'node:path';
 import {
   createHttpApp,
   createWorkspace,
   emitRuntimeLog,
+  formatToolInputForLog,
   parseConfig,
   startHttpServer,
-} from 'mcp-io';
-import type { HttpAppResult, RuntimeLogEvent, RuntimeLogger } from 'mcp-io';
+} from 'axon';
+import type { HttpAppResult, RuntimeLogEvent, RuntimeLogger } from 'axon';
 import { ExtensionApprovalProvider } from './approval-provider.js';
 import { detectCloudflaredCli, CLOUDFLARED_INSTALL_GUIDE_URL } from './tunnel/cli-detector.js';
 import { TunnelCredentials } from './tunnel/credentials.js';
@@ -27,7 +27,7 @@ import { migrateLegacyExtensionSettings, migrateLegacyExtensionStorage } from '.
 import { showQuickActions } from './commands/quick-actions.js';
 import {
   getSidebarViewId,
-  McpIoSidebarProvider,
+  AxonSidebarProvider,
   type SidebarSettings,
   type SidebarState,
 } from './sidebar-provider.js';
@@ -73,24 +73,24 @@ function handleManagedTunnelReconnect(): void {
 
 function stopAfterManagedTunnelDisconnect(providerName: string): void {
   tunnelDisconnectedDuringStartup = true;
-  logExtension('error', `${providerName} disconnected. MCP-IO will stop because its managed public endpoint is no longer available.`);
+  logExtension('error', `${providerName} disconnected. axon will stop because its managed public endpoint is no longer available.`);
   const current = running;
   if (!current) return;
-  void stopMcpIo().catch((error: unknown) => {
+  void stopAxon().catch((error: unknown) => {
     logExtension('error', `Automatic shutdown after ${providerName} disconnect failed: ${errorText(error)}`);
   });
 }
 
-async function restartMcpIo(context: vscode.ExtensionContext): Promise<void> {
-  logExtension('info', 'Restart requested from the MCP-IO sidebar.');
-  await stopMcpIo();
-  await startMcpIo(context);
+async function restartAxon(context: vscode.ExtensionContext): Promise<void> {
+  logExtension('info', 'Restart requested from the axon sidebar.');
+  await stopAxon();
+  await startAxon(context);
 }
 
 let running: RunningServer | undefined;
 let startPromise: Promise<void> | undefined;
 let starting = false;
-let sidebar: McpIoSidebarProvider | undefined;
+let sidebar: AxonSidebarProvider | undefined;
 let outputChannel: vscode.LogOutputChannel | undefined;
 let tunnelRuntimeSnapshot: TunnelSnapshot | undefined;
 let tunnelCliState: { installed: boolean | null; executablePath: string | null; version: string | null; error: string | null; installGuideUrl: string | null } = {
@@ -117,7 +117,7 @@ function logExtension(level: 'info' | 'warn' | 'error', message: string): void {
   emitRuntimeLog(runtimeLogger, { level, source: 'extension', message });
 }
 
-function revealMcpIoOutput(): void {
+function revealAxonOutput(): void {
   outputChannel?.show(true);
 }
 
@@ -126,7 +126,7 @@ function errorText(error: unknown): string {
 }
 
 function readSidebarSettings(): SidebarSettings {
-  const settings = vscode.workspace.getConfiguration('mcp-io');
+  const settings = vscode.workspace.getConfiguration('axon');
   const allowedCommands = settings.get<string[]>(
     'allowedCommands',
     (process.env['ALLOWED_COMMANDS'] ?? DEFAULT_ALLOWED_COMMANDS.join(',')).split(',').map((value) => value.trim()).filter(Boolean),
@@ -202,7 +202,7 @@ async function createTunnelManager(
 
   if (settings.provider === 'ngrok') {
     const authtoken = await credentials.getNgrokToken();
-    if (!authtoken) throw new Error('Save your ngrok Authtoken in Connection before starting MCP-IO.');
+    if (!authtoken) throw new Error('Save your ngrok Authtoken in Connection before starting axon.');
     provider = new NgrokProvider({
       authtoken,
       ...(settings.ngrok.domainMode === 'reserved' && settings.ngrok.reservedDomain
@@ -285,9 +285,9 @@ function readAppConfig(root: string, publicUrlOverride?: string, settingsOverrid
 async function selectWorkspaceRoot(context: vscode.ExtensionContext): Promise<string | undefined> {
   const folders = vscode.workspace.workspaceFolders ?? [];
   if (folders.length === 0) {
-    throw new Error('Open a workspace folder before starting MCP-IO.');
+    throw new Error('Open a workspace folder before starting axon.');
   }
-  const lastWorkspace = context.workspaceState.get<string>('mcp-io.lastWorkspace');
+  const lastWorkspace = context.workspaceState.get<string>('axon.lastWorkspace');
   if (folders.length === 1) return folders[0]?.uri.fsPath;
 
   const items: Array<vscode.QuickPickItem & { folder: vscode.WorkspaceFolder }> = folders
@@ -299,19 +299,19 @@ async function selectWorkspaceRoot(context: vscode.ExtensionContext): Promise<st
     }))
     .sort((left, right) => Number(right.folder.uri.fsPath === lastWorkspace) - Number(left.folder.uri.fsPath === lastWorkspace));
   const selected = await vscode.window.showQuickPick(items, {
-    placeHolder: 'Choose the workspace folder to expose through MCP-IO',
+    placeHolder: 'Choose the workspace folder to expose through axon',
   });
   return selected?.folder.uri.fsPath;
 }
 
-async function startMcpIo(context: vscode.ExtensionContext): Promise<void> {
+async function startAxon(context: vscode.ExtensionContext): Promise<void> {
   if (running) {
-    logExtension('info', 'Start requested while MCP-IO is already running.');
+    logExtension('info', 'Start requested while axon is already running.');
     return;
   }
   if (startPromise) return startPromise;
 
-  revealMcpIoOutput();
+  revealAxonOutput();
   if (ngrokDisconnectTimer) clearTimeout(ngrokDisconnectTimer);
   ngrokDisconnectTimer = undefined;
   tunnelDisconnectedDuringStartup = false;
@@ -323,7 +323,7 @@ async function startMcpIo(context: vscode.ExtensionContext): Promise<void> {
     let server: Awaited<ReturnType<typeof startHttpServer>> | undefined;
     let tunnelManager: TunnelManager | undefined;
     try {
-      logExtension('info', 'Preparing MCP-IO and the selected tunnel provider…');
+      logExtension('info', 'Preparing axon and the selected tunnel provider…');
       const root = await selectWorkspaceRoot(context);
       if (!root) {
         logExtension('info', 'Server startup cancelled: no workspace was selected.');
@@ -333,6 +333,7 @@ async function startMcpIo(context: vscode.ExtensionContext): Promise<void> {
       const settings = readSidebarSettings();
       const tunnelSettings = readTunnelSettings(context);
       const credentialRevisionAtStart = tunnelSettings.provider === 'ngrok' ? tunnelCredentialRevision.ngrok : 0;
+      logExtension('info', `Startup parameters: ${formatToolInputForLog({ workspace: root, settings, tunnelSettings })}`);
       const workspace = await createWorkspace(root);
       tunnelManager = await createTunnelManager(context, tunnelSettings, settings.port, settings.publicUrl);
       tunnelRuntimeSnapshot = { ...tunnelManager.getSnapshot(), state: 'starting', lastError: null };
@@ -345,7 +346,7 @@ async function startMcpIo(context: vscode.ExtensionContext): Promise<void> {
       void sidebar?.refresh();
 
       const config = readAppConfig(root, publicOrigin, settings);
-      logExtension('info', `Workspace selected: ${basename(root)}`);
+      logExtension('info', `Workspace selected: ${root}`);
       logExtension('info', `Port: ${config.port}`);
       logExtension('info', `Public HTTPS origin: ${publicOrigin}`);
 
@@ -379,7 +380,7 @@ async function startMcpIo(context: vscode.ExtensionContext): Promise<void> {
       void sidebar?.refresh();
       await tunnelManager.start();
       if (tunnelDisconnectedDuringStartup || !(await tunnelManager.isProviderConnected())) {
-        throw new Error('The managed tunnel disconnected during startup. MCP-IO was not left running.');
+        throw new Error('The managed tunnel disconnected during startup. axon was not left running.');
       }
       if (tunnelSettings.provider !== 'external') {
         try {
@@ -390,7 +391,7 @@ async function startMcpIo(context: vscode.ExtensionContext): Promise<void> {
         }
       }
       tunnelRuntimeSnapshot = tunnelManager.getSnapshot();
-      await context.workspaceState.update('mcp-io.lastWorkspace', workspace.root);
+      await context.workspaceState.update('axon.lastWorkspace', workspace.root);
 
       running = {
         http,
@@ -403,13 +404,13 @@ async function startMcpIo(context: vscode.ExtensionContext): Promise<void> {
         tunnelManager,
       };
       if (tunnelDisconnectedDuringStartup) {
-        await stopMcpIo();
-        throw new Error('The managed tunnel disconnected during startup. MCP-IO was stopped.');
+        await stopAxon();
+        throw new Error('The managed tunnel disconnected during startup. axon was stopped.');
       }
       startTunnelHealthMonitor();
 
       logExtension('info', 'MCP server started.');
-      logExtension('info', `Workspace roots: ${basename(workspace.root)}`);
+      logExtension('info', `Workspace root: ${workspace.root}`);
       logExtension('info', `Local MCP connector: http://127.0.0.1:${config.port}/mcp`);
       logExtension('info', `Public MCP endpoint: ${publicOrigin.replace(/\/$/, '')}/mcp`);
       if (tunnelSettings.provider !== 'external') {
@@ -417,7 +418,7 @@ async function startMcpIo(context: vscode.ExtensionContext): Promise<void> {
       } else {
         logExtension('info', 'Manual mode active.');
       }
-      revealMcpIoOutput();
+      revealAxonOutput();
     } catch (error) {
       logExtension('error', `Server startup failed: ${errorText(error)}`);
       const failedSnapshot = tunnelManager?.getSnapshot();
@@ -451,15 +452,15 @@ async function startMcpIo(context: vscode.ExtensionContext): Promise<void> {
   return startPromise;
 }
 
-async function stopMcpIo(): Promise<void> {
+async function stopAxon(): Promise<void> {
   const current = running;
   if (ngrokDisconnectTimer) clearTimeout(ngrokDisconnectTimer);
   ngrokDisconnectTimer = undefined;
   if (!current) {
-    logExtension('info', 'Stop requested while MCP-IO is not running.');
+    logExtension('info', 'Stop requested while axon is not running.');
     return;
   }
-  logExtension('info', 'Stopping MCP-IO server…');
+  logExtension('info', 'Stopping axon server…');
   stopTunnelHealthMonitor();
   running = undefined;
   current.approvalProvider.close();
@@ -493,11 +494,11 @@ async function stopMcpIo(): Promise<void> {
 async function startTunnelCore(context: vscode.ExtensionContext): Promise<void> {
   const current = running;
   if (!current) {
-    await startMcpIo(context);
+    await startAxon(context);
     return;
   }
   if (current.settingsSignature !== settingsSignature(readSidebarSettings(), readTunnelSettings(context))) {
-    await restartMcpIo(context);
+    await restartAxon(context);
     return;
   }
   if (current.tunnelManager.getSnapshot().state === 'connected') return;
@@ -508,8 +509,8 @@ async function startTunnelCore(context: vscode.ExtensionContext): Promise<void> 
     const publicOrigin = await current.tunnelManager.prepare();
     tunnelRuntimeSnapshot = current.tunnelManager.getSnapshot();
     if (publicOrigin !== current.publicUrl) {
-      logExtension('warn', 'The provider returned a different public origin. Restarting MCP-IO so OAuth issuer metadata stays consistent.');
-      await restartMcpIo(context);
+      logExtension('warn', 'The provider returned a different public origin. Restarting axon so OAuth issuer metadata stays consistent.');
+      await restartAxon(context);
       return;
     }
     tunnelRuntimeSnapshot = { ...current.tunnelManager.getSnapshot(), state: 'starting', lastError: null };
@@ -534,19 +535,19 @@ async function startTunnelCore(context: vscode.ExtensionContext): Promise<void> 
 }
 
 async function stopTunnelCore(): Promise<void> {
-  // A managed tunnel is part of the MCP-IO remote endpoint. Stopping it
+  // A managed tunnel is part of the axon remote endpoint. Stopping it
   // independently would leave a misleading, unreachable server running.
-  await stopMcpIo();
+  await stopAxon();
 }
 
 async function restartTunnelCore(context: vscode.ExtensionContext): Promise<void> {
   const current = running;
   if (!current) {
-    await startMcpIo(context);
+    await startAxon(context);
     return;
   }
   if (current.settingsSignature !== settingsSignature(readSidebarSettings(), readTunnelSettings(context))) {
-    await restartMcpIo(context);
+    await restartAxon(context);
     return;
   }
   try {
@@ -555,8 +556,8 @@ async function restartTunnelCore(context: vscode.ExtensionContext): Promise<void
     const publicOrigin = await current.tunnelManager.prepare();
     tunnelRuntimeSnapshot = current.tunnelManager.getSnapshot();
     if (publicOrigin !== current.publicUrl) {
-      logExtension('warn', 'The provider public origin changed. Restarting MCP-IO to update its OAuth issuer.');
-      await restartMcpIo(context);
+      logExtension('warn', 'The provider public origin changed. Restarting axon to update its OAuth issuer.');
+      await restartAxon(context);
       return;
     }
     tunnelRuntimeSnapshot = { ...current.tunnelManager.getSnapshot(), state: 'starting', lastError: null };
@@ -609,8 +610,8 @@ function startTunnelHealthMonitor(): void {
       if (snapshot.state === 'failed') {
         void current.tunnelManager.isProviderConnected().then((connected) => {
           if (!connected && running === current) {
-            logExtension('error', 'The managed tunnel is no longer connected. Stopping MCP-IO to avoid leaving a dead public endpoint.');
-            void stopMcpIo().catch((error: unknown) => logExtension('error', `Automatic shutdown after tunnel loss failed: ${errorText(error)}`));
+            logExtension('error', 'The managed tunnel is no longer connected. Stopping axon to avoid leaving a dead public endpoint.');
+            void stopAxon().catch((error: unknown) => logExtension('error', `Automatic shutdown after tunnel loss failed: ${errorText(error)}`));
           }
         });
       }
@@ -674,7 +675,7 @@ function getSidebarState(context: vscode.ExtensionContext): SidebarState {
     ? `${activePublicUrl.replace(/\/$/, '')}/mcp`
     : null;
   const folders = vscode.workspace.workspaceFolders ?? [];
-  const lastWorkspace = context.workspaceState.get<string>('mcp-io.lastWorkspace');
+  const lastWorkspace = context.workspaceState.get<string>('axon.lastWorkspace');
   const previouslySelectedOpenFolder = folders.find((folder) => folder.uri.fsPath === lastWorkspace)?.uri.fsPath;
   const workspace = current?.root
     ?? previouslySelectedOpenFolder
@@ -709,7 +710,7 @@ function parseCommandList(value: string, settingName: string): string[] {
 }
 
 async function saveSidebarSettings(next: SidebarSettings): Promise<void> {
-  if (starting) throw new Error('Wait for MCP-IO startup to finish before changing server settings.');
+  if (starting) throw new Error('Wait for axon startup to finish before changing server settings.');
   if (!Number.isInteger(next.port) || next.port < 1 || next.port > 65_535) {
     throw new Error('Port must be an integer between 1 and 65535.');
   }
@@ -720,7 +721,7 @@ async function saveSidebarSettings(next: SidebarSettings): Promise<void> {
 
   const allowedCommands = parseCommandList(next.allowedCommands, 'Allowed commands');
   const deniedCommands = parseCommandList(next.deniedCommands, 'Denied commands');
-  const configuration = vscode.workspace.getConfiguration('mcp-io');
+  const configuration = vscode.workspace.getConfiguration('axon');
   const previous = readSidebarSettings();
   const settingKeys = [
     'port', 'publicUrl', 'readOnly', 'enableExec', 'allowMutationsWithReadScope',
@@ -753,33 +754,34 @@ async function saveSidebarSettings(next: SidebarSettings): Promise<void> {
   if (changedKeys.includes('allowedCommands')) updates.push(configuration.update('allowedCommands', allowedCommands, target));
   if (changedKeys.includes('deniedCommands')) updates.push(configuration.update('deniedCommands', deniedCommands, target));
   await Promise.all(updates);
-  logExtension('info', `Settings updated: ${changedKeys.join(', ')}.`);
+  const changedValues = Object.fromEntries(changedKeys.map((key) => [key, key === 'publicUrl' ? publicUrl : next[key]]));
+  logExtension('info', `Settings updated: ${formatToolInputForLog(changedValues)}`);
 }
 
 async function selectTunnelProvider(context: vscode.ExtensionContext, provider: 'external' | 'ngrok' | 'cloudflare'): Promise<void> {
-  if (starting) throw new Error('Wait for MCP-IO startup to finish before changing the provider.');
+  if (starting) throw new Error('Wait for axon startup to finish before changing the provider.');
   const current = readTunnelSettings(context);
   await context.globalState.update(TUNNEL_SETTINGS_KEY, { ...current, provider });
   tunnelRuntimeSnapshot = undefined;
   await refreshTunnelCliState(context);
   await refreshTunnelCredentialState(context);
-  logExtension('info', `Tunnel provider selected: ${provider}.`);
+  logExtension('info', `Tunnel provider selected: ${formatToolInputForLog({ provider })}`);
 }
 
 async function saveTunnelSettings(context: vscode.ExtensionContext, next: TunnelSettings): Promise<void> {
-  if (starting) throw new Error('Wait for MCP-IO startup to finish before changing tunnel settings.');
+  if (starting) throw new Error('Wait for axon startup to finish before changing tunnel settings.');
   validateTunnelSettings(next);
   await context.globalState.update(TUNNEL_SETTINGS_KEY, next);
   tunnelRuntimeSnapshot = undefined;
   await refreshTunnelCliState(context);
   await refreshTunnelCredentialState(context);
-  logExtension('info', `Tunnel provider settings saved: ${next.provider}.`);
+  logExtension('info', `Tunnel provider settings saved: ${formatToolInputForLog(next)}`);
 }
 
 async function saveTunnelCredential(context: vscode.ExtensionContext, provider: 'ngrok', credential: string): Promise<void> {
-  if (starting) throw new Error('Wait for MCP-IO startup to finish before replacing tunnel credentials.');
+  if (starting) throw new Error('Wait for axon startup to finish before replacing tunnel credentials.');
   if (running && running.tunnelManager.getSnapshot().provider === provider) {
-    await stopMcpIo();
+    await stopAxon();
   }
   const credentials = tunnelCredentials(context);
   // Replacing a token is an explicit credential rotation. Clear the previous
@@ -793,13 +795,13 @@ async function saveTunnelCredential(context: vscode.ExtensionContext, provider: 
     await validateNgrokAuthtoken(credential);
   } catch (error) {
     logExtension('warn', 'The replacement ngrok Authtoken could not be validated; the previous saved token was cleared.');
-    throw new Error(`ngrok could not validate this Authtoken. The previous saved token was cleared, so MCP-IO will not silently reuse it. ${errorText(error)}`);
+    throw new Error(`ngrok could not validate this Authtoken. The previous saved token was cleared, so axon will not silently reuse it. ${errorText(error)}`);
   }
   await credentials.saveNgrokToken(credential);
   tunnelCredentialRevision.ngrok += 1;
   tunnelRuntimeSnapshot = undefined;
   await refreshTunnelCredentialState(context);
-  logExtension('info', 'ngrok Authtoken saved in VS Code SecretStorage.');
+  logExtension('info', `Tunnel credential saved: ${formatToolInputForLog({ provider, credential: '[REDACTED; stored in VS Code SecretStorage]' })}`);
 }
 
 async function requestTunnelCredential(context: vscode.ExtensionContext, provider: 'ngrok'): Promise<boolean> {
@@ -821,9 +823,9 @@ async function requestTunnelCredential(context: vscode.ExtensionContext, provide
 }
 
 async function removeTunnelCredential(context: vscode.ExtensionContext, provider: 'ngrok'): Promise<void> {
-  if (starting) throw new Error('Wait for MCP-IO startup to finish before removing tunnel credentials.');
+  if (starting) throw new Error('Wait for axon startup to finish before removing tunnel credentials.');
   if (running && running.tunnelManager.getSnapshot().provider === provider) {
-    await stopMcpIo();
+    await stopAxon();
   }
   const credentials = tunnelCredentials(context);
   await credentials.removeNgrokToken();
@@ -833,13 +835,13 @@ async function removeTunnelCredential(context: vscode.ExtensionContext, provider
   tunnelCredentialRevision.ngrok += 1;
   tunnelRuntimeSnapshot = undefined;
   await refreshTunnelCredentialState(context);
-  logExtension('info', 'ngrok credential removed from VS Code SecretStorage.');
+  logExtension('info', `Tunnel credential removed: ${formatToolInputForLog({ provider })}`);
 }
 
 async function setTurboMode(enabled: boolean): Promise<boolean> {
   const current = running;
   if (!current) {
-    if (enabled) throw new Error('Start MCP-IO before enabling Turbo Mode.');
+    if (enabled) throw new Error('Start axon before enabling Turbo Mode.');
     return false;
   }
   if (!enabled) {
@@ -863,7 +865,7 @@ async function setTurboMode(enabled: boolean): Promise<boolean> {
     return current.approvalProvider.isTurboModeEnabled();
   }
   if (running !== current) {
-    throw new Error('The MCP-IO session changed before Turbo Mode could be enabled.');
+    throw new Error('The axon session changed before Turbo Mode could be enabled.');
   }
   if (readSidebarSettings().readOnly) {
     throw new Error('Turbo Mode cannot bypass read-only mode. Turn off read-only mode first.');
@@ -887,23 +889,23 @@ async function checkTunnelCli(context: vscode.ExtensionContext): Promise<void> {
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
-  outputChannel = vscode.window.createOutputChannel('MCP-IO', { log: true });
+  outputChannel = vscode.window.createOutputChannel('axon', { log: true });
   context.subscriptions.push(outputChannel);
-      logExtension('info', 'MCP-IO VS Code extension activated.');
+  logExtension('info', 'axon VS Code extension activated.');
 
   await migrateLegacyExtensionStorage(context);
   const migratedSettings = await migrateLegacyExtensionSettings(context);
   if (migratedSettings > 0) {
-    void vscode.window.showInformationMessage(`MCP-IO migrated ${migratedSettings} setting(s) from the previous extension configuration.`);
+    void vscode.window.showInformationMessage(`axon migrated ${migratedSettings} setting(s) from the previous extension configuration.`);
   }
   await refreshTunnelCredentialState(context);
   await refreshTunnelCliState(context);
 
-  sidebar = new McpIoSidebarProvider(context.extensionUri, {
+  sidebar = new AxonSidebarProvider(context.extensionUri, {
     getState: () => getSidebarState(context),
-    start: () => startMcpIo(context),
-    stop: () => stopMcpIo(),
-    restart: () => restartMcpIo(context),
+    start: () => startAxon(context),
+    stop: () => stopAxon(),
+    restart: () => restartAxon(context),
     startTunnel: () => startTunnel(context),
     stopTunnel: () => stopTunnel(),
     restartTunnel: () => restartTunnel(context),
@@ -923,52 +925,52 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       webviewOptions: { retainContextWhenHidden: true },
     }),
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration('mcp-io')) void sidebar?.refresh();
+      if (event.affectsConfiguration('axon')) void sidebar?.refresh();
     }),
-    vscode.commands.registerCommand('mcp-io.start', async () => {
+    vscode.commands.registerCommand('axon.start', async () => {
       sidebar?.reveal();
       try {
-        await startMcpIo(context);
+        await startAxon(context);
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Unknown startup error.';
-        void vscode.window.showErrorMessage(`MCP-IO could not start: ${message}`);
+        void vscode.window.showErrorMessage(`axon could not start: ${message}`);
       }
     }),
-    vscode.commands.registerCommand('mcp-io.stop', async () => {
+    vscode.commands.registerCommand('axon.stop', async () => {
       try {
-        await stopMcpIo();
+        await stopAxon();
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Unknown shutdown error.';
-        void vscode.window.showErrorMessage(`MCP-IO shutdown warning: ${message}`);
+        void vscode.window.showErrorMessage(`axon shutdown warning: ${message}`);
       }
     }),
-    vscode.commands.registerCommand('mcp-io.status', () => {
+    vscode.commands.registerCommand('axon.status', () => {
       sidebar?.reveal();
       const message = running
-        ? `MCP-IO is running for ${running.root} on port ${running.port}.`
-        : starting ? 'MCP-IO is starting.' : 'MCP-IO is stopped.';
+        ? `axon is running for ${running.root} on port ${running.port}.`
+        : starting ? 'axon is starting.' : 'axon is stopped.';
       void vscode.window.showInformationMessage(message);
     }),
-    vscode.commands.registerCommand('mcp-io.showOutput', () => {
+    vscode.commands.registerCommand('axon.showOutput', () => {
       outputChannel?.show(true);
     }),
-    vscode.commands.registerCommand('mcp-io.quickActions', () => {
+    vscode.commands.registerCommand('axon.quickActions', () => {
       showQuickActions({
         getState: () => getSidebarState(context),
-        start: () => serializeTunnelAction(() => startMcpIo(context)),
-        stop: () => serializeTunnelAction(() => stopMcpIo()),
-        restart: () => serializeTunnelAction(() => restartMcpIo(context)),
+        start: () => serializeTunnelAction(() => startAxon(context)),
+        stop: () => serializeTunnelAction(() => stopAxon()),
+        restart: () => serializeTunnelAction(() => restartAxon(context)),
         setTurboMode,
         revealControlCenter: () => sidebar?.reveal(),
         showStatus: () => {
           sidebar?.reveal();
           const state = getSidebarState(context);
           const message = state.server.status === 'running'
-            ? `MCP-IO is running for ${state.server.workspace ?? 'the selected workspace'} on port ${state.server.port}.`
-            : state.server.status === 'starting' ? 'MCP-IO is starting.' : 'MCP-IO is stopped.';
+            ? `axon is running for ${state.server.workspace ?? 'the selected workspace'} on port ${state.server.port}.`
+            : state.server.status === 'starting' ? 'axon is starting.' : 'axon is stopped.';
           void vscode.window.showInformationMessage(message);
         },
-        showOutput: revealMcpIoOutput,
+        showOutput: revealAxonOutput,
         logError: (message) => logExtension('error', message),
       });
     }),
@@ -977,10 +979,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 }
 
 export async function deactivate(): Promise<void> {
-  logExtension('info', 'Deactivating MCP-IO extension.');
+  logExtension('info', 'Deactivating axon extension.');
   stopTunnelHealthMonitor();
   await tunnelActionPromise?.catch(() => undefined);
   await startPromise?.catch(() => undefined);
-  await stopMcpIo().catch(() => undefined);
+  await stopAxon().catch(() => undefined);
   sidebar = undefined;
 }

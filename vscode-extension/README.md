@@ -1,6 +1,6 @@
-# MCP-IO for Visual Studio Code
+# axon for Visual Studio Code
 
-MCP-IO runs the MCP server from your VS Code workspace and provides a sidebar for server, approval, workspace and remote-access controls.
+axon runs the MCP server from your VS Code workspace and provides a sidebar for server, approval, workspace and remote-access controls.
 
 The Connections view supports three remote-access modes:
 
@@ -31,21 +31,21 @@ npm run build:vscode
 
 Open the repository in VS Code and press **F5** to launch the Extension Development Host.
 
-The extension's output is available from **View → Output → MCP-IO**. Provider startup, health checks, shutdown and actionable errors are logged there. Provider credentials are redacted from managed-process output.
+The extension's output is available from **View → Output → axon**. Provider startup, health checks, shutdown and actionable errors are logged there. Provider credentials are redacted from managed-process output.
 
 ## Connections
 
-Open the MCP-IO sidebar and select **Connections**.
+Open the axon sidebar and select **Connections**.
 
 ### Manual
 
 1. Select **Manual**.
 2. Enter the public HTTPS origin, without a path, in **Public HTTPS URL**.
-3. Set the local port used by MCP-IO.
+3. Set the local port used by axon.
 4. Save the connection.
 5. Start your external reverse proxy or tunnel separately, forwarding to the displayed loopback target.
 
-MCP-IO validates the HTTPS origin but does not start, stop or monitor an externally managed process. This preserves the existing manual workflow.
+axon validates the HTTPS origin but does not start, stop or monitor an externally managed process. This preserves the existing manual workflow.
 
 ### ngrok
 
@@ -54,7 +54,7 @@ MCP-IO validates the HTTPS origin but does not start, stop or monitor an externa
 3. Optionally enter a reserved HTTPS domain. Leave it blank to use the domain assigned to your ngrok account.
 4. Save connection settings and select **Start MCP server**.
 
-MCP-IO opens the tunnel listener using the `@ngrok/ngrok` SDK without spawning an external `ngrok` binary or polling a local Agent API.
+axon opens the tunnel listener using the `@ngrok/ngrok` SDK without spawning an external `ngrok` binary or polling a local Agent API.
 
 ### Cloudflare
 
@@ -63,14 +63,14 @@ MCP-IO opens the tunnel listener using the `@ngrok/ngrok` SDK without spawning a
 3. Optionally provide an absolute `cloudflared` executable path under **Advanced**.
 4. Save connection settings and select **Start MCP server**.
 
-MCP-IO runs `cloudflared tunnel --no-autoupdate --url http://127.0.0.1:<port>` and reads the generated `https://*.trycloudflare.com` URL before starting the local server so OAuth metadata matches the live URL. For a fixed domain via a Cloudflare dashboard-managed tunnel, use **Manual**.
+axon runs `cloudflared tunnel --no-autoupdate --url http://127.0.0.1:<port>` and reads the generated `https://*.trycloudflare.com` URL before starting the local server so OAuth metadata matches the live URL. For a fixed domain via a Cloudflare dashboard-managed tunnel, use **Manual**.
 
 ## Starting, stopping and restarting
 
-- **Start server + tunnel** starts MCP-IO and the selected managed provider in the required order.
-- **Start tunnel** starts or repairs the managed tunnel when the local MCP-IO server is already running.
-- **Stop tunnel** stops only the managed tunnel; the local MCP-IO server remains running.
-- **Restart tunnel** restarts the provider. If its public origin changes, MCP-IO also restarts the server so OAuth issuer and protected-resource metadata remain consistent.
+- **Start server + tunnel** starts axon and the selected managed provider in the required order.
+- **Start tunnel** starts or repairs the managed tunnel when the local axon server is already running.
+- **Stop tunnel** stops only the managed tunnel; the local axon server remains running.
+- **Restart tunnel** restarts the provider. If its public origin changes, axon also restarts the server so OAuth issuer and protected-resource metadata remain consistent.
 - **Stop server + tunnel** stops the managed tunnel before closing the local server.
 - Manual mode does not expose managed tunnel-process controls.
 
@@ -82,11 +82,11 @@ Changing the provider, public origin or local port requires a coordinated restar
 
 | Setting | Description |
 |---|---|
-| `mcp-io.port` | Local HTTP listener port and managed tunnel forwarding target. |
-| `mcp-io.publicUrl` | Public HTTPS origin used by Manual mode. Managed providers supply their own origin. |
-| `mcp-io.readOnly` | Keeps workspace mutation tools disabled. |
-| `mcp-io.enableExec` | Controls the approved command/process tools. |
-| `mcp-io.allowedOrigins` | Exact browser origins allowed by the local HTTP boundary. |
+| `axon.port` | Local HTTP listener port and managed tunnel forwarding target. |
+| `axon.publicUrl` | Public HTTPS origin used by Manual mode. Managed providers supply their own origin. |
+| `axon.readOnly` | Keeps workspace mutation tools disabled. |
+| `axon.enableExec` | Controls the approved command/process tools. |
+| `axon.allowedOrigins` | Exact browser origins allowed by the local HTTP boundary. |
 
 Non-secret tunnel settings are stored in VS Code extension state. ngrok Authtokens are stored in VS Code SecretStorage. Secrets are not included in webview state or webview messages.
 
@@ -94,22 +94,22 @@ Non-secret tunnel settings are stored in VS Code extension state. ngrok Authtoke
 
 - **Cloudflare CLI not found:** install `cloudflared` on the extension host, not only on the desktop UI machine. Use the executable-path override under **Advanced** if needed, then select **Check setup**.
 - **ngrok authentication fails:** replace the Authtoken via **Configure** and retry. The token is validated when the SDK listener opens.
-- **Tunnel configured but not connected:** check the MCP-IO Output channel for startup, health check and public HTTPS reachability errors.
-- **OAuth client stops connecting after a domain change:** restart MCP-IO and reconnect the MCP client so it uses the current public issuer.
+- **Tunnel configured but not connected:** check the axon Output channel for startup, health check and public HTTPS reachability errors.
+- **OAuth client stops connecting after a domain change:** restart axon and reconnect the MCP client so it uses the current public issuer.
 
 ## Commands
 
-- `MCP-IO: Quick Actions` - open the native Command Palette action picker for status, endpoint/config copying, Control Center navigation, Turbo Mode and server lifecycle.
-- `MCP-IO: Start Server`
-- `MCP-IO: Stop Server`
-- `MCP-IO: Restart Server`
-- `MCP-IO: Show Output`
+- `axon: Quick Actions` - open the native Command Palette action picker for status, endpoint/config copying, Control Center navigation, Turbo Mode and server lifecycle.
+- `axon: Start Server`
+- `axon: Stop Server`
+- `axon: Restart Server`
+- `axon: Show Output`
 
-The Quick Actions picker reports local server and tunnel state separately. It copies the public endpoint only while the public connection is active, otherwise it uses the local endpoint when available. Gemini CLI configuration uses its Streamable HTTP `httpUrl` field; merge the copied `mcpServers` entry into `~/.gemini/settings.json` rather than replacing the file. MCP-IO currently does not support access tokens in URL query parameters, so the tokenized-endpoint entry explains the limitation instead of copying a nonfunctional URL. Turbo Mode uses the same confirmation and session policy as the Control Center. Tunnel-specific setup and controls remain in the Connections sidebar.
+The Quick Actions picker reports local server and tunnel state separately. It copies the public endpoint only while the public connection is active, otherwise it uses the local endpoint when available. Gemini CLI configuration uses its Streamable HTTP `httpUrl` field; merge the copied `mcpServers` entry into `~/.gemini/settings.json` rather than replacing the file. axon currently does not suppor
 
 ## Installing release builds
 
-Release builds are packaged for specific extension-host platforms because the ngrok SDK uses an optional native dependency. Download the VSIX matching the operating system and architecture of the VS Code extension host (not necessarily the desktop UI host when using Remote SSH, WSL or a Dev Container). The current automated release targets Windows x64, Linux x64 with glibc, and the architecture of the macOS runner (x64 or ARM64).
+Release builds are packaged for specific extension-host platforms because the ngrok SDK uses an optional native dependency. Download the VSIX matching the operating system and architecture of the VS Code extension host (not necessarily the desktop UI host when using Remote SSH, WSL or a Dev Container). The current automated release targets Windows x64, Linux x64 with glibc, and the architecture of
 
 ## Security notes
 
@@ -118,5 +118,5 @@ Release builds are packaged for specific extension-host platforms because the ng
 - Managed processes are launched with argument arrays and `shell: false`.
 - Provider tokens are passed through child-process environment variables, never command-line arguments.
 - Process output is bounded and credential-redacted.
-- MCP-IO stops only processes it started. It does not kill unrelated ngrok or cloudflared processes.
-- Cloudflare Quick Tunnel creates no named tunnel or DNS resources; stopping/deactivating MCP-IO stops only its owned `cloudflared` process.
+- axon stops only processes it started. It does not kill unrelated ngrok or cloudflared processes.
+- Cloudflare Quick Tunnel creates no named tunnel or DNS resources; stopping/deactivating axon stops only its owned `cloudflared` process.

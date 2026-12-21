@@ -25,7 +25,7 @@ describe('read-only Git tools', () => {
   }
 
   beforeEach(async () => {
-    temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-git-'));
+    temporaryRoot = await mkdtemp(join(tmpdir(), 'axon-git-'));
     repositoryRoot = join(temporaryRoot, 'repository');
     workspaceRoot = join(repositoryRoot, 'nested-project');
     await mkdir(join(workspaceRoot, 'src'), { recursive: true });
@@ -34,8 +34,8 @@ describe('read-only Git tools', () => {
     await writeFile(join(repositoryRoot, 'outside-workspace.txt'), 'outside initial\n', 'utf8');
 
     git('init', '--quiet');
-    git('config', 'user.name', 'MCP-IO Test');
-    git('config', 'user.email', 'mcp-io-test@example.invalid');
+    git('config', 'user.name', 'axon Test');
+    git('config', 'user.email', 'axon-test@example.invalid');
     git('config', 'core.autocrlf', 'false');
     git('add', '--all');
     git('commit', '--quiet', '-m', 'initial commit');

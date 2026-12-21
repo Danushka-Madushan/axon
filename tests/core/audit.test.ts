@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import type { McpServer } from '@modelcontextprotocol/server';
-import { AuditLog, attachToolAudit, auditPathsFromInput } from '../../src/core/audit.js';
+import { AuditLog, attachToolAudit, auditPathsFromInput, formatToolInputForLog } from '../../src/core/audit.js';
 import { emitRuntimeLog, type RuntimeLogEvent } from '../../src/core/runtime-log.js';
 
 describe('external audit log', () => {
   it('records bounded audit events without storing bearer tokens or file contents', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-audit-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'axon-audit-'));
     try {
       const audit = new AuditLog(temporaryRoot);
       await audit.record({
@@ -36,7 +36,7 @@ describe('external audit log', () => {
   });
 
   it('serializes concurrent records into complete JSON lines', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-audit-queue-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'axon-audit-queue-'));
     try {
       const audit = new AuditLog(temporaryRoot);
       await Promise.all(Array.from({ length: 40 }, (_, index) => audit.record({
@@ -53,7 +53,7 @@ describe('external audit log', () => {
   });
 
   it('rejects an audit log path that is a symbolic link', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-audit-link-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'axon-audit-link-'));
     const auditDirectory = join(temporaryRoot, 'state');
     const targetDirectory = join(temporaryRoot, 'outside-state');
     try {
@@ -79,6 +79,28 @@ describe('external audit log', () => {
     assert.deepEqual(auditPathsFromInput('not an object'), []);
   });
 
+  it('formats actionable parameters while redacting secrets and summarizing file bodies', () => {
+    const formatted = formatToolInputForLog({
+      command: 'git',
+      args: ['status', '--short'],
+      argsWithSecret: ['--password', 'secret-value'],
+      cwd: 'workspace',
+      path: 'src/index.ts',
+      content: 'const secret = "do-not-print";\n'.repeat(2),
+      apiKey: 'never-log-this',
+      token: 'also-never-log-this',
+    });
+    assert.match(formatted, /"command":"git"/);
+    assert.match(formatted, /"args":\["status","--short"\]/);
+    assert.ok(formatted.includes('"argsWithSecret":["--password","[REDACTED]"]'));
+    assert.ok(formatted.includes('"path":"src/index.ts"'));
+    assert.match(formatted, /payload omitted: \d+ characters, 3 lines/);
+    assert.equal(formatted.includes('do-not-print'), false);
+    assert.equal(formatted.includes('never-log-this'), false);
+    assert.equal(formatted.includes('also-never-log-this'), false);
+    assert.equal(formatted.includes('secret-value'), false);
+  });
+
   it('redacts credentials and strips control characters from runtime messages', () => {
     const events: RuntimeLogEvent[] = [];
     emitRuntimeLog((event) => events.push(event), {
@@ -93,8 +115,8 @@ describe('external audit log', () => {
     assert.match(events[0]?.message ?? '', /Bearer \[REDACTED\]/);
   });
 
-  it('wraps MCP tool handlers and records outcomes and command exit codes without arguments', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-audit-tools-'));
+  it('logs sanitized tool parameters while keeping audit records free of file contents', async () => {
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'axon-audit-tools-'));
     try {
       const audit = new AuditLog(temporaryRoot);
       const runtimeEvents: RuntimeLogEvent[] = [];
@@ -114,7 +136,7 @@ describe('external audit log', () => {
         content: [{ type: 'text', text: 'stdout is not copied to the audit file' }],
       }));
       assert.ok(registered);
-      await registered({ cwd: 'src', args: ['password=do-not-log'] });
+      await registered({ command: 'git', args: ['status', 'password=do-not-log'], cwd: 'src' });
 
       const content = await readFile(join(temporaryRoot, 'audit.jsonl'), 'utf8');
       const record = JSON.parse(content) as Record<string, unknown>;
@@ -123,8 +145,8 @@ describe('external audit log', () => {
       assert.deepEqual(record['paths'], ['src']);
       assert.equal(content.includes('do-not-log'), false);
       assert.equal(content.includes('stdout is not copied'), false);
-      assert.equal(runtimeEvents[0]?.message, 'MCP tool invoked: run_command');
-      assert.match(runtimeEvents[1]?.message ?? '', /^MCP tool success: run_command \(\d+ms\)$/);
+      assert.equal(runtimeEvents[0]?.message, 'MCP tool invoked: run_command | parameters: {"command":"git","args":["status","password=[REDACTED]"],"cwd":"src"}');
+      assert.match(runtimeEvents[1]?.message ?? '', /^MCP tool success: run_command \(\d+ms\) \| result: \{"exitCode":7\}$/);
     } finally {
       await rm(temporaryRoot, { recursive: true, force: true });
     }

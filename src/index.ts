@@ -20,7 +20,7 @@ export { OAuthTokenStore } from './auth/token-store.js';
 export { ApprovalDeniedError, ApprovalService, TerminalApprovalProvider, approvalFingerprint } from './core/approval.js';
 export type { ApprovalProvider, ApprovalRequest, ApprovalGrant } from './core/approval.js';
 export { UndoJournal } from './core/journal.js';
-export { AuditLog, auditPathsFromInput, attachToolAudit } from './core/audit.js';
+export { AuditLog, auditPathsFromInput, attachToolAudit, formatToolInputForLog } from './core/audit.js';
 export type { AuditEvent } from './core/audit.js';
 export {
   createWorkspaceDirectory,

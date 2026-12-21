@@ -2,7 +2,7 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Build MCP-IO + VS Code extension",
+      "label": "Build axon + VS Code extension",
       "type": "shell",
       "command": "npm run build:vscode",
       "options": {

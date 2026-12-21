@@ -92,10 +92,10 @@ export function assertCommandPolicy(command: string, args: readonly string[], co
     const subcommand = args[0]?.toLowerCase();
     const deniedGitSubcommands = new Set(['clean', 'reset', 'checkout', 'restore', 'rebase', 'merge', 'push', 'pull', 'fetch', 'clone', 'worktree', 'filter-branch', 'gc', 'prune']);
     if (subcommand && deniedGitSubcommands.has(subcommand)) {
-      throw new Error(`git ${subcommand} is blocked by the MCP-IO command policy. Use the dedicated read-only Git tools for inspection.`);
+      throw new Error(`git ${subcommand} is blocked by the axon command policy. Use the dedicated read-only Git tools for inspection.`);
     }
     if (subcommand === 'branch' && args.some((arg) => arg === '-D' || arg === '--delete')) {
-      throw new Error('Deleting Git branches is blocked by the MCP-IO command policy.');
+      throw new Error('Deleting Git branches is blocked by the axon command policy.');
     }
   }
 }

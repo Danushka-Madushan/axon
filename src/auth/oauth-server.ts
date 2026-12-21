@@ -88,7 +88,7 @@ function renderApprovalPendingPage(clientDisplayName: string, workspaceName: str
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Authorize · MCP-IO</title>
+  <title>Authorize · axon</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -238,14 +238,14 @@ function renderApprovalPendingPage(clientDisplayName: string, workspaceName: str
 </head>
 <body>
   <div class="shell">
-    <p class="brand">MCP-IO</p>
+    <p class="brand">axon</p>
     <main class="card">
       <div id="indicator" class="indicator" aria-hidden="true">
         <span class="spinner"></span>
       </div>
       <h1 id="title">Waiting for approval</h1>
       <p id="lead" class="lead"><strong>${safeClient}</strong> wants to connect to <code>${safeWorkspace}</code>.</p>
-      <p id="instruction" class="instruction">Approve this request in the <strong>MCP-IO</strong> sidebar in VS Code.</p>
+      <p id="instruction" class="instruction">Approve this request in the <strong>axon</strong> sidebar in VS Code.</p>
       <p id="status" class="status" role="status" aria-live="polite">This page updates automatically.</p>
     </main>
   </div>
@@ -561,10 +561,10 @@ export function createOAuthRouter(options: OAuthServerOptions): Hono {
       if (!metadata.redirect_uris.includes(redirectUri)) return errorResponse('invalid_request', 'redirect_uri must exactly match a URI registered in the client metadata document.');
       scopes = parseScopes(scopeValue);
       if (options.config.readOnly && scopes.includes('workspace:write')) {
-        return errorResponse('invalid_scope', 'This MCP-IO server is configured in read-only mode.');
+        return errorResponse('invalid_scope', 'This axon server is configured in read-only mode.');
       }
       if (!options.config.enableExec && scopes.includes('workspace:exec')) {
-        return errorResponse('invalid_scope', 'This MCP-IO server has command execution disabled.');
+        return errorResponse('invalid_scope', 'This axon server has command execution disabled.');
       }
       normalizedResource = normalizeResource(resourceValue);
       if (normalizedResource !== resourceString) return errorResponse('invalid_target', 'The requested resource does not match this MCP server.');
@@ -793,7 +793,7 @@ export function createOAuthRouter(options: OAuthServerOptions): Hono {
       oauthMetadata,
       resourceServerUrl: resourceUrl,
       scopesSupported: ['workspace:read', 'workspace:write', 'workspace:exec', 'offline_access'],
-      resourceName: 'MCP-IO workspace',
+      resourceName: 'axon workspace',
     });
     if (response) return response;
     return next();

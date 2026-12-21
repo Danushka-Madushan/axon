@@ -37,9 +37,9 @@ test('standard endpoint prefers a connected public tunnel', () => {
 test('starting server does not offer lifecycle actions that cannot safely complete yet', () => {
   const starting = state({ status: 'starting', localEndpoint: null, publicEndpoint: null });
   const labels = buildQuickActionItems(starting).map((item) => item.label);
-  assert.equal(labels.some((label) => label.includes('Start MCP-IO')), false);
-  assert.equal(labels.some((label) => label.includes('Restart MCP-IO')), false);
-  assert.equal(labels.some((label) => label.includes('Stop MCP-IO')), false);
+  assert.equal(labels.some((label) => label.includes('Start axon')), false);
+  assert.equal(labels.some((label) => label.includes('Restart axon')), false);
+  assert.equal(labels.some((label) => label.includes('Stop axon')), false);
 });
 
 test('standard endpoint falls back to local when managed tunnel is not connected', () => {
@@ -61,7 +61,7 @@ test('external public endpoint is selected while the local server is running', (
 
 test('Gemini CLI snippet uses the Streamable HTTP httpUrl property and valid JSON', () => {
   assert.deepEqual(JSON.parse(buildGeminiCliConfig('https://mcp.example.com/mcp')), {
-    mcpServers: { 'mcp-io': { httpUrl: 'https://mcp.example.com/mcp' } },
+    mcpServers: { 'axon': { httpUrl: 'https://mcp.example.com/mcp' } },
   });
 });
 
@@ -74,7 +74,7 @@ test('endpoint validation rejects credentials, query strings, fragments and wron
 
 test('Quick Actions are state-aware and expose the unsupported token action honestly', () => {
   const items = buildQuickActionItems(state({ turboMode: true }));
-  assert.equal(items.some((item) => item.label === '$(refresh) Restart MCP-IO'), true);
+  assert.equal(items.some((item) => item.label === '$(refresh) Restart axon'), true);
   assert.equal(items.some((item) => item.label.includes('Turbo Mode: ON')), true);
   assert.equal(items.find((item) => item.action === 'copy-token-endpoint')?.description.includes('not supported'), true);
 });

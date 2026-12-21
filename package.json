@@ -1,7 +1,7 @@
 {
-  "name": "mcp-io",
+  "name": "axon",
   "version": "1.4.0",
-  "description": "A local-first MCP server for securely exposing a selected development workspace to remote AI clients.",
+  "description": "axon is a local-first MCP server for securely exposing a selected development workspace to remote AI clients.",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "main": "./dist/index.js",
@@ -10,7 +10,7 @@
     ".": "./dist/index.js"
   },
   "bin": {
-    "mcp-io": "./dist/main.js"
+    "axon": "./dist/main.js"
   },
   "engines": {
     "node": ">=20"

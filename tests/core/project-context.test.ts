@@ -8,7 +8,7 @@ import { ApprovalService, type ApprovalProvider, type ApprovalRequest } from '..
 import { createWorkspace } from '../../src/core/workspace.js';
 import { ProjectContextStore } from '../../src/core/project-context.js';
 
-async function fixture(prefix = 'mcp-io-context-') {
+async function fixture(prefix = 'axon-context-') {
   const temporaryRoot = await mkdtemp(join(tmpdir(), prefix));
   const workspaceRoot = join(temporaryRoot, 'workspace');
   const stateDirectory = join(temporaryRoot, 'state');

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { ApprovalProvider, ApprovalRequest } from 'mcp-io';
-import { emitRuntimeLog, type RuntimeLogger } from 'mcp-io';
+import type { ApprovalProvider, ApprovalRequest } from 'axon';
+import { emitRuntimeLog, type RuntimeLogger } from 'axon';
 
 export interface PendingApprovalSnapshot {
   readonly id: string;
@@ -35,7 +35,7 @@ interface PendingApproval extends PendingApprovalSnapshot {
 }
 
 /**
- * Queues owner decisions for the MCP-IO sidebar. A request is approved
+ * Queues owner decisions for the axon sidebar. A request is approved
  * only once, expires automatically, and is denied when the extension stops.
  */
 export class ExtensionApprovalProvider implements ApprovalProvider {

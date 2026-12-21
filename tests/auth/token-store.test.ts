@@ -8,7 +8,7 @@ import { OAuthTokenStore } from '../../src/auth/token-store.js';
 
 describe('OAuth token store', () => {
   it('issues resource-bound bearer tokens and persists only token hashes', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-oauth-token-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'axon-oauth-token-'));
     try {
       const store = new OAuthTokenStore(temporaryRoot);
       const resource = 'https://bridge.example/mcp';
@@ -29,7 +29,7 @@ describe('OAuth token store', () => {
   });
 
   it('rotates refresh tokens exactly once and preserves the granted scopes', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-oauth-refresh-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'axon-oauth-refresh-'));
     try {
       const store = new OAuthTokenStore(temporaryRoot);
       const initial = await store.issue('https://client.example/meta', 'https://bridge.example/mcp', ['workspace:read', 'workspace:write']);
@@ -48,7 +48,7 @@ describe('OAuth token store', () => {
   });
 
   it('does not accept a token for another client or resource', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-oauth-binding-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'axon-oauth-binding-'));
     try {
       const store = new OAuthTokenStore(temporaryRoot);
       const issued = await store.issue('https://client.example/meta', 'https://bridge.example/mcp', ['workspace:read']);
@@ -61,7 +61,7 @@ describe('OAuth token store', () => {
   });
 
   it('revokes both access and refresh token use', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-oauth-revoke-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'axon-oauth-revoke-'));
     try {
       const store = new OAuthTokenStore(temporaryRoot);
       const issued = await store.issue('https://client.example/meta', 'https://bridge.example/mcp', ['workspace:read']);
@@ -76,7 +76,7 @@ describe('OAuth token store', () => {
   });
 
   it('does not issue refresh tokens when the registered client grant does not allow them', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-oauth-no-refresh-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'axon-oauth-no-refresh-'));
     try {
       const store = new OAuthTokenStore(temporaryRoot);
       const issued = await store.issue('client-without-refresh', 'https://bridge.example/mcp', ['workspace:read', 'offline_access'], false);
@@ -89,7 +89,7 @@ describe('OAuth token store', () => {
   });
 
   it('can reload tokens from the persistent store after a new process instance', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-oauth-reload-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'axon-oauth-reload-'));
     try {
       const issued = await new OAuthTokenStore(temporaryRoot).issue('https://client.example/meta', 'https://bridge.example/mcp', ['workspace:read']);
       const reloaded = new OAuthTokenStore(temporaryRoot);
@@ -100,7 +100,7 @@ describe('OAuth token store', () => {
   });
 
   it('migrates the previous token database format without losing issued tokens', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-oauth-migrate-'));
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'axon-oauth-migrate-'));
     try {
       const initialStore = new OAuthTokenStore(temporaryRoot);
       const issued = await initialStore.issue('https://client.example/meta', 'https://bridge.example/mcp', ['workspace:read']);

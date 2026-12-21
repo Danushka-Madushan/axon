@@ -73,7 +73,7 @@ jobs:
       - name: Package target-specific VSIX
         working-directory: vscode-extension
         shell: bash
-        run: npx --yes @vscode/vsce package --target "${{ steps.platform.outputs.target }}" --no-git-tag-version
+        run: npx --yes @vscode/vsce package --target "${{ steps.platform.outputs.target }}" --no-git-tag-version --out "axon-${{ steps.platform.outputs.target }}.vsix"
 
       - name: Verify ngrok native dependency is included
         shell: pwsh
@@ -95,7 +95,7 @@ jobs:
       - name: Upload VSIX artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mcp-io-${{ steps.platform.outputs.target }}
+          name: axon-${{ steps.platform.outputs.target }}
           path: vscode-extension/*.vsix
           if-no-files-found: error
 
@@ -108,7 +108,7 @@ jobs:
       - name: Download platform VSIX artifacts
         uses: actions/download-artifact@v4
         with:
-          pattern: mcp-io-*
+          pattern: axon-*
           path: release-assets
           merge-multiple: true
 

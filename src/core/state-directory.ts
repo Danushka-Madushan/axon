@@ -32,7 +32,7 @@ export async function migrateStateDirectory(
     const currentEntries = await readdir(currentDirectory);
     if (currentEntries.length > 0) {
       throw new Error(
-        `Both legacy and current MCP-IO state directories exist. No data was changed. Back up and reconcile "${legacyDirectory}" and "${currentDirectory}", then restart MCP-IO.`,
+        `Both legacy and current axon state directories exist. No data was changed. Back up and reconcile "${legacyDirectory}" and "${currentDirectory}", then restart axon.`,
       );
     }
     await rmdir(currentDirectory);
