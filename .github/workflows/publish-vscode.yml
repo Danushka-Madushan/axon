@@ -49,6 +49,7 @@ jobs:
     name: Publish (${{ matrix.label }})
     needs: validate
     runs-on: ${{ matrix.os }}
+    environment: production
     strategy:
       fail-fast: false
       max-parallel: 1
