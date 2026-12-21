@@ -12,7 +12,7 @@ export interface ParsedCli {
   readonly config: AppConfig;
 }
 
-const helpText = `MCP-IO\n\nUsage: mcp-io [options]\n\nOptions:\n  --root <path>          Workspace directory (default: current directory)\n  --port <port>          Loopback HTTP port (default: 3000)\n  --public-url <url>     Stable public HTTPS URL for OAuth binding\n  --read-only            Disable workspace mutations\n  --enable-exec          Explicitly enable command execution (unsafe)\n  --allow-commands <csv> Comma-separated executable allowlist\n  --deny-commands <csv>  Comma-separated executable denylist\n  --command-timeout <ms> Maximum command runtime (1000-120000)\n  --help                 Show this help\n`;
+const helpText = `axon\n\nUsage: axon [options]\n\nOptions:\n  --root <path>          Workspace directory (default: current directory)\n  --port <port>          Loopback HTTP port (default: 3000)\n  --public-url <url>     Stable public HTTPS URL for OAuth binding\n  --read-only            Disable workspace mutations\n  --enable-exec          Explicitly enable command execution (unsafe)\n  --allow-commands <csv> Comma-separated executable allowlist\n  --deny-commands <csv>  Comma-separated executable denylist\n  --command-timeout <ms> Maximum command runtime (1000-120000)\n  --help                 Show this help\n`;
 
 export function getHelpText(): string {
   return helpText;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ExtensionApprovalProvider, isTurboModeToggleMessage } from '../src/approval-provider.js';
-import { ApprovalDeniedError, ApprovalService, approvalFingerprint, type RuntimeLogEvent } from 'mcp-io';
+import { ApprovalDeniedError, ApprovalService, approvalFingerprint, type RuntimeLogEvent } from 'axon';
 
 const request = {
   action: 'write_file',

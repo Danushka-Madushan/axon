@@ -24,7 +24,7 @@ describe('workspace inspection tools', () => {
   let workspace: Awaited<ReturnType<typeof createWorkspace>>;
 
   beforeEach(async () => {
-    temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-inspection-'));
+    temporaryRoot = await mkdtemp(join(tmpdir(), 'axon-inspection-'));
     workspaceRoot = join(temporaryRoot, 'project');
     await mkdir(join(workspaceRoot, 'src', 'lib'), { recursive: true });
     await mkdir(join(workspaceRoot, 'node_modules', 'private-package'), { recursive: true });

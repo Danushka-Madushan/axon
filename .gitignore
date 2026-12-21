@@ -156,11 +156,8 @@ vite.config.ts.timestamp-*
 .nx/workspace-data
 .nx/migrate-runs
 
-# MCP-IO runtime state (kept outside the workspace in production)
-.mcp-io/
-
-# Legacy runtime state retained for automatic migration
-.localbridge/
+# axon runtime state (kept outside the workspace in production)
+.axon/
 
 # Internal project planning notes (kept locally, not published)
 /goal.md

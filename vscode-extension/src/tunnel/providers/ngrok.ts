@@ -65,7 +65,7 @@ export class NgrokProvider implements TunnelProvider {
   }
 
   public async prepare(localOrigin: string): Promise<PreparedTunnel> {
-    if (this.listener) throw new Error('The MCP-IO ngrok tunnel is already running.');
+    if (this.listener) throw new Error('The axon ngrok tunnel is already running.');
     validateLocalOrigin(localOrigin);
     this.localOrigin = localOrigin;
     this.connectionStatus = undefined;
@@ -153,7 +153,7 @@ export class NgrokProvider implements TunnelProvider {
   public async reconcileLocalOrigin(localOrigin: string): Promise<void> {
     validateLocalOrigin(localOrigin);
     if (this.localOrigin && this.localOrigin !== localOrigin) {
-      throw new Error('Restart MCP-IO to apply the new local port to ngrok.');
+      throw new Error('Restart axon to apply the new local port to ngrok.');
     }
   }
 }

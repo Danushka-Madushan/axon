@@ -20,7 +20,7 @@ export { OAuthTokenStore } from './auth/token-store.js';
 export { ApprovalDeniedError, ApprovalService, TerminalApprovalProvider, approvalFingerprint } from './core/approval.js';
 export type { ApprovalProvider, ApprovalRequest, ApprovalGrant } from './core/approval.js';
 export { UndoJournal } from './core/journal.js';
-export { AuditLog, auditPathsFromInput, attachToolAudit } from './core/audit.js';
+export { AuditLog, auditPathsFromInput, attachToolAudit, formatToolInputForLog } from './core/audit.js';
 export type { AuditEvent } from './core/audit.js';
 export {
   createWorkspaceDirectory,
@@ -35,7 +35,6 @@ export {
 export { runWorkspaceCommand, runWorkspaceTests } from './tools/commands.js';
 export { ProcessManager } from './tools/processes.js';
 export { ProjectContextStore } from './core/project-context.js';
-export { migrateStateDirectory } from './core/state-directory.js';
 export { emitRuntimeLog } from './core/runtime-log.js';
 export type { RuntimeLogEvent, RuntimeLogLevel, RuntimeLogSource, RuntimeLogger } from './core/runtime-log.js';
 export {

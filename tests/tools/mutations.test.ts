@@ -31,7 +31,7 @@ describe('approved workspace mutations', () => {
   };
 
   beforeEach(async () => {
-    temporaryRoot = await mkdtemp(join(tmpdir(), 'mcp-io-mutations-'));
+    temporaryRoot = await mkdtemp(join(tmpdir(), 'axon-mutations-'));
     workspaceRoot = join(temporaryRoot, 'workspace');
     await mkdir(join(workspaceRoot, 'src'), { recursive: true });
     await writeFile(join(workspaceRoot, 'src', 'example.txt'), 'first\r\nsecond', 'utf8');
@@ -212,9 +212,9 @@ describe('approved workspace mutations', () => {
 
   it('rejects an undo when a file was changed by another application', async () => {
     await createWorkspaceFile(context, { path: 'src/new.txt', content: 'created' });
-    await writeFile(join(workspaceRoot, 'src', 'new.txt'), 'changed outside MCP-IO', 'utf8');
+    await writeFile(join(workspaceRoot, 'src', 'new.txt'), 'changed outside axon', 'utf8');
     await assert.rejects(undoWorkspaceEdit(context), /Undo conflict/i);
-    assert.equal(await readFile(join(workspaceRoot, 'src', 'new.txt'), 'utf8'), 'changed outside MCP-IO');
+    assert.equal(await readFile(join(workspaceRoot, 'src', 'new.txt'), 'utf8'), 'changed outside axon');
   });
 
   it('rejects a stale hash before requesting local approval', async () => {

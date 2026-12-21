@@ -1,4 +1,4 @@
-# Contributing to MCP-IO
+# Contributing to axon
 
 This guide covers the source repository. For user installation and configuration, start with the [README](./README.md).
 
@@ -11,8 +11,8 @@ This guide covers the source repository. For user installation and configuration
 ## Set up the repository
 
 ```powershell
-git clone https://github.com/Danushka-Madushan/mcp-io.git
-Set-Location mcp-io
+git clone https://github.com/Danushka-Madushan/axon.git
+Set-Location axon
 npm install
 npm install --prefix vscode-extension
 ```
@@ -68,11 +68,11 @@ Stop the harness with Ctrl+C. Do not treat a passing subset of scenarios as proo
 
 - Keep workspace access checks and approval gates intact when changing tool behavior.
 - Do not log access tokens, credentials, file contents or command secrets.
-- Treat command execution as arbitrary code execution with the permissions of the MCP-IO process, not as a sandbox.
+- Treat command execution as arbitrary code execution with the permissions of the axon process, not as a sandbox.
 - Add regression tests for security-sensitive changes, including path traversal, symlinks, sensitive files, OAuth scope handling and approval bypasses.
 - Do not put internal planning notes, local tunnel hostnames, private test results or credentials in end-user documentation.
 - Before opening a pull request, run `npm run check` and `npm run build:vscode` when the change touches shared or extension code.
 
 ## Packaging notes
 
-The root package is named `mcp-io`; the VS Code extension package is `mcp-io-vscode`. The VS Code manifest currently uses `mcp-io` as its publisher identifier. Publishing to the Visual Studio Marketplace requires that identifier to be registered and controlled by the release owner. The repository does not currently declare an open-source license; check with the project owner before redistributing code.
+The root package is named `axon`; the VS Code extension package is `axon-vscode` and uses `axon` as its publisher identifier. The product is still in development and has not been published to the Visual Studio Marketplace. The repository does not currently declare

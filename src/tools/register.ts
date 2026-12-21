@@ -164,7 +164,7 @@ export function registerWorkspaceProcessTools(server: McpServer, manager: Proces
     'start_process',
     {
       title: 'Start a managed workspace process',
-      description: 'Start one allowlisted executable without a shell, inside the workspace. Returns a MCP-IO process ID for later output, stdin and stop calls. Requires ENABLE_EXEC=true, workspace:exec and local owner approval. Managed processes are stopped when MCP-IO shuts down.',
+      description: 'Start one allowlisted executable without a shell, inside the workspace. Returns a axon process ID for later output, stdin and stop calls. Requires ENABLE_EXEC=true, workspace:exec and local owner approval. Managed processes are stopped when axon shuts down.',
       inputSchema: startProcessInputSchema,
       outputSchema: processOutputSchema,
       annotations: {
@@ -189,7 +189,7 @@ export function registerWorkspaceProcessTools(server: McpServer, manager: Proces
     'read_process_output',
     {
       title: 'Read managed process output',
-      description: 'Read the most recent bounded stdout/stderr captured from a MCP-IO-managed process. Process IDs are valid only for the current MCP-IO run.',
+      description: 'Read the most recent bounded stdout/stderr captured from a axon-managed process. Process IDs are valid only for the current axon run.',
       inputSchema: processOutputInputSchema,
       outputSchema: processOutputSchema,
       annotations: {
@@ -214,7 +214,7 @@ export function registerWorkspaceProcessTools(server: McpServer, manager: Proces
     'send_process_input',
     {
       title: 'Send input to a managed process',
-      description: 'Write bounded text to stdin of a running MCP-IO-managed process. Requires workspace:exec and fresh local owner approval for every input because interactive programs may interpret it as commands.',
+      description: 'Write bounded text to stdin of a running axon-managed process. Requires workspace:exec and fresh local owner approval for every input because interactive programs may interpret it as commands.',
       inputSchema: sendProcessInputSchema,
       outputSchema: processSummarySchema,
       annotations: {
@@ -239,7 +239,7 @@ export function registerWorkspaceProcessTools(server: McpServer, manager: Proces
     'stop_process',
     {
       title: 'Stop a managed process',
-      description: 'Terminate a process started by MCP-IO, including its process tree. Requires workspace:exec and local owner approval. Does not affect processes started by other applications.',
+      description: 'Terminate a process started by axon, including its process tree. Requires workspace:exec and local owner approval. Does not affect processes started by other applications.',
       inputSchema: stopProcessInputSchema,
       outputSchema: processSummarySchema,
       annotations: {
@@ -263,12 +263,12 @@ export function registerWorkspaceProcessTools(server: McpServer, manager: Proces
   server.registerTool(
     'list_processes',
     {
-      title: 'List MCP-IO-managed processes',
-      description: 'List only processes started by MCP-IO during this server run, including their bounded lifecycle metadata.',
+      title: 'List axon-managed processes',
+      description: 'List only processes started by axon during this server run, including their bounded lifecycle metadata.',
       inputSchema: undefined,
       outputSchema: processListOutputSchema,
       annotations: {
-        title: 'List MCP-IO-managed processes',
+        title: 'List axon-managed processes',
         readOnlyHint: true,
         destructiveHint: false,
         idempotentHint: true,
@@ -289,7 +289,7 @@ export function registerWorkspaceProcessTools(server: McpServer, manager: Proces
     'read_terminal',
     {
       title: 'Read recent managed process terminal output',
-      description: 'Read recent stdout and stderr from processes started by MCP-IO only. It never scrapes arbitrary VS Code terminals or unrelated operating-system processes. Requires ENABLE_EXEC=true and workspace:exec.',
+      description: 'Read recent stdout and stderr from processes started by axon only. It never scrapes arbitrary VS Code terminals or unrelated operating-system processes. Requires ENABLE_EXEC=true and workspace:exec.',
       inputSchema: readTerminalInputSchema,
       outputSchema: readTerminalOutputSchema,
       annotations: {
@@ -333,7 +333,7 @@ export function registerWorkspaceProcessTools(server: McpServer, manager: Proces
         };
         const text = processes.map((item) =>
           `[${item.processId}] ${item.command} - ${item.status}\nSTDOUT:\n${item.stdout}\nSTDERR:\n${item.stderr}`,
-        ).join('\n\n') || 'No MCP-IO-managed process output is available.';
+        ).join('\n\n') || 'No axon-managed process output is available.';
         return successResult(result, text);
       } catch (error) {
         return errorResult(error);
@@ -345,7 +345,7 @@ export function registerWorkspaceProcessTools(server: McpServer, manager: Proces
     'list_local_servers',
     {
       title: 'List managed local development servers',
-      description: 'Detect local HTTP ports announced in output from running MCP-IO-managed processes and verify that each port is listening on loopback. No port scanning is performed.',
+      description: 'Detect local HTTP ports announced in output from running axon-managed processes and verify that each port is listening on loopback. No port scanning is performed.',
       inputSchema: undefined,
       outputSchema: localServersOutputSchema,
       annotations: {
@@ -370,7 +370,7 @@ export function registerWorkspaceProcessTools(server: McpServer, manager: Proces
     'http_request',
     {
       title: 'Send an approved request to a managed local server',
-      description: 'Send a bounded HTTP request to a loopback port detected from a MCP-IO-managed process. MCP-IO itself and untracked ports are blocked; redirects are never followed. Requires workspace:exec and local owner approval.',
+      description: 'Send a bounded HTTP request to a loopback port detected from a axon-managed process. axon itself and untracked ports are blocked; redirects are never followed. Requires workspace:exec and local owner approval.',
       inputSchema: httpRequestInputSchema,
       outputSchema: httpRequestOutputSchema,
       annotations: {
@@ -483,7 +483,7 @@ export function registerWorkspaceMutationTools(
     'apply_patch',
     {
       title: 'Apply workspace patch',
-      description: 'Apply a unified MCP-IO Begin/End Patch across multiple files as one transaction. Exact hunk context must match uniquely. Existing paths can include expected SHA-256 values; stale paths are rejected. All changes require one local owner approval and share one undo record.',
+      description: 'Apply a unified axon Begin/End Patch across multiple files as one transaction. Exact hunk context must match uniquely. Existing paths can include expected SHA-256 values; stale paths are rejected. All changes require one local owner approval and share one undo record.',
       inputSchema: applyPatchInputSchema,
       outputSchema: applyPatchOutputSchema,
       annotations: {
@@ -657,12 +657,12 @@ export function registerWorkspaceMutationTools(
   server.registerTool(
     'undo_edit',
     {
-      title: 'Undo last MCP-IO change',
-      description: 'Undo the latest file operation performed by MCP-IO, provided every affected path still matches the recorded post-change state. Requires local owner approval. Does not undo changes made by commands or other applications.',
+      title: 'Undo last axon change',
+      description: 'Undo the latest file operation performed by axon, provided every affected path still matches the recorded post-change state. Requires local owner approval. Does not undo changes made by commands or other applications.',
       inputSchema: undefined,
       outputSchema: mutationOutputSchema,
       annotations: {
-        title: 'Undo last MCP-IO change',
+        title: 'Undo last axon change',
         readOnlyHint: false,
         destructiveHint: true,
         idempotentHint: false,
@@ -672,7 +672,7 @@ export function registerWorkspaceMutationTools(
     async () => {
       try {
         const output = await undoWorkspaceEdit(context);
-        return successResult(output, `Undid the most recent MCP-IO operation affecting ${output.path}.`);
+        return successResult(output, `Undid the most recent axon operation affecting ${output.path}.`);
       } catch (error) {
         return errorResult(error);
       }

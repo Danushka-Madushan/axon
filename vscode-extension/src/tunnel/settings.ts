@@ -15,7 +15,7 @@ export interface TunnelSettings {
   readonly ngrok: NgrokTunnelSettings;
   readonly cloudflare: CloudflareTunnelSettings;
 }
-export const TUNNEL_SETTINGS_KEY = 'mcp-io.tunnel.settings';
+export const TUNNEL_SETTINGS_KEY = 'axon.tunnel.settings';
 
 export const DEFAULT_TUNNEL_SETTINGS: TunnelSettings = {
   provider: 'external',

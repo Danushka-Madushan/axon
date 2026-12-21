@@ -5,7 +5,7 @@ import {
   resolveWorkspacePath,
   type EditorToolRegistrar,
   type Workspace,
-} from 'mcp-io';
+} from 'axon';
 
 const MAX_SYMBOLS = 1_000;
 const MAX_LOCATIONS = 200;

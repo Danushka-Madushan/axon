@@ -1,6 +1,6 @@
 /**
  * Local-only, unauthenticated harness for the official MCP conformance suite.
- * This deliberately bypasses MCP-IO's OAuth boundary so protocol
+ * This deliberately bypasses axon's OAuth boundary so protocol
  * semantics can be tested independently. Never bind this fixture publicly.
  */
 import { serve } from '@hono/node-server';
@@ -17,7 +17,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
   throw new Error('CONFORMANCE_PORT must be an integer from 1 to 65535.');
 }
 
-const root = await mkdtemp(join(tmpdir(), 'mcp-io-conformance-'));
+const root = await mkdtemp(join(tmpdir(), 'axon-conformance-'));
 const workspace = await createWorkspace(root);
 const handler = createMcpHandler(
   () => createWorkspaceMcpServer(workspace, { readOnly: true }),

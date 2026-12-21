@@ -2,7 +2,7 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Run MCP-IO Extension",
+      "name": "Run axon Extension",
       "type": "extensionHost",
       "request": "launch",
       "args": [
@@ -11,7 +11,7 @@
       "outFiles": [
         "${workspaceFolder}/dist/**/*.js"
       ],
-      "preLaunchTask": "Build MCP-IO + VS Code extension"
+      "preLaunchTask": "Build axon + VS Code extension"
     }
   ]
 }

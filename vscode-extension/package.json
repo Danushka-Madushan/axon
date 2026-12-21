@@ -1,10 +1,10 @@
 {
-  "name": "mcp-io-vscode",
-  "displayName": "MCP-IO",
-  "description": "Run MCP-IO in VS Code with an integrated control center, editor tools and managed remote tunnels.",
+  "name": "axon-vscode",
+  "displayName": "axon",
+  "description": "Run axon in VS Code with an integrated control center, editor tools and managed remote tunnels.",
   "version": "1.4.0",
-  "publisher": "mcp-io",
-  "icon": "media/mcp-io.png",
+  "publisher": "axon",
+  "icon": "media/axon.png",
   "license": "SEE LICENSE IN LICENSE",
   "engines": {
     "vscode": "^1.150.0"
@@ -28,75 +28,75 @@
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "mcp-io",
-          "title": "MCP-IO",
-          "icon": "media/mcp-io.svg"
+          "id": "axon",
+          "title": "axon",
+          "icon": "media/axon.svg"
         }
       ]
     },
     "views": {
-      "mcp-io": [
+      "axon": [
         {
           "type": "webview",
-          "id": "mcp-io.sidebar",
+          "id": "axon.sidebar",
           "name": "Control Center",
-          "icon": "media/mcp-io.svg"
+          "icon": "media/axon.svg"
         }
       ]
     },
     "commands": [
       {
-        "command": "mcp-io.start",
-        "title": "MCP-IO: Start Server"
+        "command": "axon.start",
+        "title": "axon: Start Server"
       },
       {
-        "command": "mcp-io.stop",
-        "title": "MCP-IO: Stop Server"
+        "command": "axon.stop",
+        "title": "axon: Stop Server"
       },
       {
-        "command": "mcp-io.status",
-        "title": "MCP-IO: Show Server Status"
+        "command": "axon.status",
+        "title": "axon: Show Server Status"
       },
       {
-        "command": "mcp-io.showOutput",
-        "title": "MCP-IO: Show Output"
+        "command": "axon.showOutput",
+        "title": "axon: Show Output"
       },
       {
-        "command": "mcp-io.quickActions",
-        "title": "MCP-IO: Quick Actions"
+        "command": "axon.quickActions",
+        "title": "axon: Quick Actions"
       }
     ],
     "configuration": {
-      "title": "MCP-IO",
+      "title": "axon",
       "properties": {
-        "mcp-io.port": {
+        "axon.port": {
           "type": "integer",
           "default": 3000,
           "minimum": 1,
           "maximum": 65535,
-          "description": "Loopback port for the MCP-IO HTTP server and forwarding target used by the selected tunnel provider."
+          "description": "Loopback port for the axon HTTP server and forwarding target used by the selected tunnel provider."
         },
-        "mcp-io.publicUrl": {
+        "axon.publicUrl": {
           "type": "string",
           "default": "",
           "description": "Public HTTPS origin used by Manual mode. Managed ngrok or Cloudflare providers supply their own origin."
         },
-        "mcp-io.readOnly": {
+        "axon.readOnly": {
           "type": "boolean",
           "default": false,
           "description": "Disable all file mutations and execution tools."
         },
-        "mcp-io.enableExec": {
+        "axon.enableExec": {
           "type": "boolean",
           "default": false,
           "description": "Enable command and managed-process tools. These execute as the VS Code user and are not an operating-system sandbox."
         },
-        "mcp-io.allowMutationsWithReadScope": {
+        "axon.allowMutationsWithReadScope": {
           "type": "boolean",
           "default": false,
           "description": "Expose file mutation tools to clients that request only workspace:read. Every mutation still requires local owner approval."
         },
-        "mcp-io.allowedCommands": {
+        "axon.allowedCommands": {
           "type": "array",
           "items": {
             "type": "string"
@@ -111,7 +111,7 @@
           ],
           "description": "Executable names permitted when command execution is enabled."
         },
-        "mcp-io.deniedCommands": {
+        "axon.deniedCommands": {
           "type": "array",
           "items": {
             "type": "string"
@@ -130,9 +130,9 @@
             "zsh",
             "zsh.exe"
           ],
-          "description": "Additional executable names denied by MCP-IO."
+          "description": "Additional executable names denied by axon."
         },
-        "mcp-io.commandTimeoutMs": {
+        "axon.commandTimeoutMs": {
           "type": "integer",
           "default": 30000,
           "minimum": 1000,
@@ -151,7 +151,7 @@
     "@types/node": "24.19.5",
     "@types/vscode": "1.150.0",
     "esbuild": "0.28.2",
-    "mcp-io": "file:..",
+    "axon": "file:..",
     "typescript": "7.0.2",
     "zod": "4.6.7"
   },

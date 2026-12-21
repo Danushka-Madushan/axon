@@ -92,7 +92,7 @@ async function fetchPinnedHttps(url: URL): Promise<Buffer> {
 
     const req = httpsRequest(url, {
       method: 'GET',
-      headers: { accept: 'application/json', 'user-agent': 'MCP-IO/0.1' },
+      headers: { accept: 'application/json', 'user-agent': 'axon/0.1' },
       lookup: pinnedLookup,
       servername: isIP(hostname) ? undefined : hostname,
       rejectUnauthorized: true,
@@ -169,15 +169,15 @@ export async function resolveClientMetadata(clientId: string): Promise<ClientMet
     throw new Error('Client metadata does not permit the code response type.');
   }
   // Some OAuth CIMD documents (notably ChatGPT's) advertise a preferred
-  // private_key_jwt method while also explicitly supporting "none". MCP-IO
+  // private_key_jwt method while also explicitly supporting "none". axon
   // is a public-client/PKCE server, so accept them only when "none" is listed.
   const supportedAuthMethods = metadata.token_endpoint_auth_methods_supported;
   if (supportedAuthMethods && !supportedAuthMethods.includes('none')) {
-    throw new Error('MCP-IO supports public clients using token_endpoint_auth_method=none only.');
+    throw new Error('axon supports public clients using token_endpoint_auth_method=none only.');
   }
   if (metadata.token_endpoint_auth_method && metadata.token_endpoint_auth_method !== 'none' &&
       !supportedAuthMethods?.includes('none')) {
-    throw new Error('MCP-IO supports public clients using token_endpoint_auth_method=none only.');
+    throw new Error('axon supports public clients using token_endpoint_auth_method=none only.');
   }
   for (const redirectUri of metadata.redirect_uris) validateRedirectUri(redirectUri);
 

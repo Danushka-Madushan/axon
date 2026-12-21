@@ -13,14 +13,14 @@ describe('Cloudflare Quick Tunnel provider', () => {
         capturedArgs = options.args;
         return createManagedProcess({
           executable: process.execPath,
-          args: ['-e', 'console.log("Your quick Tunnel has been created! https://example-mcp-io.trycloudflare.com"); setInterval(() => {}, 1000);'],
+          args: ['-e', 'console.log("Your quick Tunnel has been created! https://example-axon.trycloudflare.com"); setInterval(() => {}, 1000);'],
         });
       },
     });
 
     try {
       const prepared = await provider.prepare('http://127.0.0.1:3000');
-      assert.equal(prepared.publicOrigin, 'https://example-mcp-io.trycloudflare.com');
+      assert.equal(prepared.publicOrigin, 'https://example-axon.trycloudflare.com');
       assert.deepEqual(capturedArgs, ['tunnel', '--no-autoupdate', '--url', 'http://127.0.0.1:3000']);
       await provider.start(prepared);
       assert.equal(await provider.isConnected(), true);

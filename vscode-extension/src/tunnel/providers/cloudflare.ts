@@ -24,7 +24,7 @@ export class CloudflareTunnelProvider implements TunnelProvider {
   }
 
   public async prepare(localOrigin: string): Promise<PreparedTunnel> {
-    if (this.process) throw new Error('The MCP-IO cloudflared process is already running.');
+    if (this.process) throw new Error('The axon cloudflared process is already running.');
     validateLocalOrigin(localOrigin);
     this.localOrigin = localOrigin;
 
@@ -80,7 +80,7 @@ export class CloudflareTunnelProvider implements TunnelProvider {
   public async reconcileLocalOrigin(localOrigin: string): Promise<void> {
     validateLocalOrigin(localOrigin);
     if (this.localOrigin && this.localOrigin !== localOrigin) {
-      throw new Error('Restart MCP-IO to apply the new local port to Cloudflare Quick Tunnel.');
+      throw new Error('Restart axon to apply the new local port to Cloudflare Quick Tunnel.');
     }
   }
 }
