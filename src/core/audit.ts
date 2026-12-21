@@ -90,7 +90,10 @@ export function attachToolAudit(server: McpServer, audit: AuditLog, runtimeLogge
 function redact(value: string): string {
   return value
     .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [REDACTED]')
-    .replace(/((?:token|(?:auth|access|refresh|id)[_-]?token)|client[_-]?secret|api[_-]?key|password|passwd|credential|secret|private[_-]?key|cookie|code[_-]?verifier)\s*[=:]\s*[^\s&,;]+/gi, '$1=[REDACTED]')
+    .replace(
+      /((?:token|(?:auth|access|refresh|id)[_-]?token)|client[_-]?secret|api[_-]?key|password|passwd|credential|secret|private[_-]?key|cookie|code[_-]?verifier)\s*[=:]\s*[^\s&,;"'\]}]+/gi,
+      '$1=[REDACTED]',
+    )
     .replace(/https?:\/\/[^\s/@:]+:[^\s/@]+@/gi, 'https://[REDACTED]@')
     .replace(/[\r\n\0]/g, ' ')
     .slice(0, 2_000);
@@ -101,7 +104,7 @@ const TEXT_PAYLOAD_INPUT_KEY = /^(?:content|oldString|newString|patch|diff|text|
 const SENSITIVE_ARGUMENT_FLAG = /^--?(?:token|auth[-_]?token|access[-_]?token|refresh[-_]?token|password|passwd|secret|api[-_]?key|credential|private[-_]?key)$/i;
 
 function safeToolInputValue(value: unknown, key = ''): unknown {
-  if (SENSITIVE_INPUT_KEY.test(key)) return '[REDACTED]';
+  if (SENSITIVE_INPUT_KEY.test(key) && !(Array.isArray(value) && /^args(?:WithSecret)?$/i.test(key))) return '[REDACTED]';
   if (typeof value === 'string') {
     if (TEXT_PAYLOAD_INPUT_KEY.test(key)) {
       return `[payload omitted: ${value.length} characters, ${value.split('\n').length} lines]`;

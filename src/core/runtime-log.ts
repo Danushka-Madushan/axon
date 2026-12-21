@@ -26,7 +26,7 @@ export function emitRuntimeLog(logger: RuntimeLogger | undefined, event: Runtime
     return code < 32 || (code >= 127 && code <= 159) ? ' ' : character;
   }).join('')
     .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [REDACTED]')
-    .replace(/((?:token|(?:auth|access|refresh|id)[_-]?token)|client[_-]?secret|api[_-]?key|password|passwd|credential|secret|private[_-]?key|cookie|code_verifier)\s*[=:]\s*[^\s&,;]+/gi, '$1=[REDACTED]')
+    .replace(/((?:token|(?:auth|access|refresh|id)[_-]?token)|client[_-]?secret|api[_-]?key|password|passwd|credential|secret|private[_-]?key|cookie|code_verifier)\s*[=:]\s*(?!\[REDACTED\]")[^\s&,;]+/gi, '$1=[REDACTED]')
     .replace(/https?:\/\/[^\s/@:]+:[^\s/@]+@/gi, 'https://[REDACTED]@')
     .replace(/\s+/g, ' ')
     .trim()
