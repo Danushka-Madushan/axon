@@ -1,0 +1,111 @@
+name: Publish Axon VS Code Extension
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: axon-marketplace-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate extension
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            vscode-extension/package-lock.json
+
+      - name: Install server dependencies
+        run: npm ci
+
+      - name: Build server package
+        run: npm run build
+
+      - name: Install extension dependencies
+        run: npm ci --prefix vscode-extension
+
+      - name: Run repository checks
+        run: npm run check
+
+      - name: Compile VS Code extension
+        run: npm --prefix vscode-extension run compile
+
+  publish:
+    name: Publish (${{ matrix.label }})
+    needs: validate
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - os: windows-latest
+            label: Windows x64
+            target: win32-x64
+          - os: ubuntu-latest
+            label: Linux x64
+            target: linux-x64
+          - os: macos-latest
+            label: macOS
+            target: macos
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            vscode-extension/package-lock.json
+
+      - name: Install server dependencies
+        run: npm ci
+
+      - name: Build server package
+        run: npm run build
+
+      - name: Install extension dependencies
+        run: npm ci --prefix vscode-extension
+
+      - name: Resolve platform target
+        id: platform
+        shell: bash
+        run: |
+          if [[ "${{ matrix.target }}" == "macos" ]]; then
+            case "$(uname -m)" in
+              arm64) target=darwin-arm64 ;;
+              x86_64) target=darwin-x64 ;;
+              *) echo "Unsupported macOS architecture: $(uname -m)"; exit 1 ;;
+            esac
+          else
+            target="${{ matrix.target }}"
+          fi
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+
+      - name: Publish to Visual Studio Marketplace
+        working-directory: vscode-extension
+        shell: bash
+        run: npx --yes @vscode/vsce@4.0.2 publish --target "${{ steps.platform.outputs.target }}" --oidc
