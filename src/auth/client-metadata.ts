@@ -15,6 +15,7 @@ const clientMetadataSchema = z.object({
   grant_types: z.array(z.string()).optional(),
   response_types: z.array(z.string()).optional(),
   token_endpoint_auth_method: z.string().optional(),
+  token_endpoint_auth_methods_supported: z.array(z.string()).optional(),
   client_uri: z.string().url().optional(),
 });
 
@@ -73,11 +74,21 @@ async function fetchPinnedHttps(url: URL): Promise<Buffer> {
   return new Promise<Buffer>((resolve, reject) => {
     const chunks: Buffer[] = [];
     let totalBytes = 0;
+    // Node's autoSelectFamily/Happy Eyeballs path calls lookup with { all: true }
+    // and expects an array of address records. Returning the legacy string form
+    // in that case causes "Invalid IP address: undefined" on outbound HTTPS.
+    // Preserve the DNS pin while supporting both callback signatures.
     const pinnedLookup = ((
       _host: string,
-      _options: unknown,
-      callback: (error: NodeJS.ErrnoException | null, address: string, family?: number) => void,
-    ) => callback(null, pinned.address, pinned.family)) as LookupFunction;
+      lookupOptions: { all?: boolean },
+      callback: (...args: [null, string, number] | [null, { address: string; family: number }[]]) => void,
+    ) => {
+      if (lookupOptions.all) {
+        callback(null, [{ address: pinned.address, family: pinned.family }]);
+      } else {
+        callback(null, pinned.address, pinned.family);
+      }
+    }) as LookupFunction;
 
     const req = httpsRequest(url, {
       method: 'GET',
@@ -157,8 +168,16 @@ export async function resolveClientMetadata(clientId: string): Promise<ClientMet
   if (metadata.response_types && !metadata.response_types.includes('code')) {
     throw new Error('Client metadata does not permit the code response type.');
   }
-  if (metadata.token_endpoint_auth_method && metadata.token_endpoint_auth_method !== 'none') {
-    throw new Error('MCP-IO currently supports public clients using token_endpoint_auth_method=none.');
+  // Some OAuth CIMD documents (notably ChatGPT's) advertise a preferred
+  // private_key_jwt method while also explicitly supporting "none". MCP-IO
+  // is a public-client/PKCE server, so accept them only when "none" is listed.
+  const supportedAuthMethods = metadata.token_endpoint_auth_methods_supported;
+  if (supportedAuthMethods && !supportedAuthMethods.includes('none')) {
+    throw new Error('MCP-IO supports public clients using token_endpoint_auth_method=none only.');
+  }
+  if (metadata.token_endpoint_auth_method && metadata.token_endpoint_auth_method !== 'none' &&
+      !supportedAuthMethods?.includes('none')) {
+    throw new Error('MCP-IO supports public clients using token_endpoint_auth_method=none only.');
   }
   for (const redirectUri of metadata.redirect_uris) validateRedirectUri(redirectUri);
 
