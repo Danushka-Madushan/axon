@@ -48,6 +48,34 @@ function validateTagName(name: string): string {
   return trimmed;
 }
 
+async function getSubmoduleDestinations(repoRoot: string, paths: readonly string[]): Promise<string[]> {
+  const result = await runGit(repoRoot, ['config', '--file', '.gitmodules', '--get-regexp', '^submodule\\..*\\.(path|url)$'], { allowNonZero: true });
+  const entries = new Map<string, { path?: string; url?: string }>();
+  for (const line of result.stdout.split(/\r?\n/).filter(Boolean)) {
+    const match = /^(.+)\.(path|url)\s+(.+)$/.exec(line);
+    if (!match) continue;
+    const section = match[1]!;
+    const kind = match[2] as 'path' | 'url';
+    const entry = entries.get(section) ?? {};
+    entry[kind] = match[3]!;
+    entries.set(section, entry);
+  }
+  // An initialized submodule can have a local URL override in .git/config.
+  // That effective URL takes precedence over the committed .gitmodules value.
+  const localUrls = await runGit(repoRoot, ['config', '--local', '--get-regexp', '^submodule\\..*\\.url$'], { allowNonZero: true });
+  for (const line of localUrls.stdout.split(/\r?\n/).filter(Boolean)) {
+    const match = /^(.+)\.url\s+(.+)$/.exec(line);
+    if (!match) continue;
+    const entry = entries.get(match[1]!) ?? {};
+    entry.url = match[2]!;
+    entries.set(match[1]!, entry);
+  }
+  return paths.map((path) => {
+    const entry = [...entries.values()].find((candidate) => candidate.path === path);
+    return `${path} => ${entry?.url ?? '[URL not configured]'}`;
+  });
+}
+
 // Input schemas
 export const gitTagListInputSchema = z.object({
   pattern: z.string().trim().max(128).optional(),
@@ -166,7 +194,7 @@ export async function listGitTags(workspace: Workspace, input: { pattern?: strin
     if (input.pattern.startsWith('-') || input.pattern.includes('\0')) {
       throw new Error('Invalid tag filter pattern.');
     }
-    args.push(input.pattern);
+    args.push('--', input.pattern);
   }
   const res = await runGit(repo.root, args);
   const lines = res.stdout.split(/\r?\n/).filter(Boolean);
@@ -224,17 +252,23 @@ export async function pushGitTag(ctx: GitEngineContext, input: z.infer<typeof gi
   const name = validateTagName(input.name);
   const remote = validateRemoteName(input.remote);
   const repo = await getGitRepoContext(ctx.workspace);
-  const fingerprint = approvalFingerprint({ action: 'git_tag_push', name, remote });
+  const pushUrls = (await runGit(repo.root, ['remote', 'get-url', '--push', '--all', remote])).stdout.split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
+  if (pushUrls.length === 0) throw new Error(`Remote "${remote}" has no push destination.`);
+  const fingerprint = approvalFingerprint({ action: 'git_tag_push', name, remote, pushUrls });
   const grant = await ctx.approval.request(
     {
       action: 'git_tag_push',
-      summary: `Push tag "${name}" to remote "${remote}".`,
+      summary: `Push tag "${name}" to ${pushUrls.map(redactRemoteUrl).join(', ')} (remote "${remote}").`,
       paths: [],
       undoable: false,
-      warning: 'Remote mutation: publishes the selected tag to the remote.',
+      warning: 'Remote mutation: publishes the selected tag to the destinations shown above.',
     },
     fingerprint,
   );
+  const confirmedUrls = (await runGit(repo.root, ['remote', 'get-url', '--push', '--all', remote])).stdout.split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
+  if (confirmedUrls.length !== pushUrls.length || confirmedUrls.some((url, index) => url !== pushUrls[index])) {
+    throw new Error('Tag push destination changed while awaiting approval. No push was performed.');
+  }
   grant.consume(fingerprint);
 
   const res = await runGit(repo.root, ['push', remote, `refs/tags/${name}`], { timeoutMs: 30_000 });
@@ -281,7 +315,7 @@ export async function createGitWorktree(ctx: GitEngineContext, input: z.infer<ty
   await revalidateApprovedPath(ctx.workspace, input.path, target, repo.root);
   grant.consume(fingerprint);
 
-  const args = ['worktree', 'add', ...(newBranch ? ['-b', newBranch] : []), target.localPath, revision];
+  const args = ['worktree', 'add', ...(newBranch ? ['-b', newBranch] : []), target.repoPath, revision];
   const res = await runGit(repo.root, args);
   return makeAdvancedResult('git_worktree_create', `Created worktree at ${target.localPath}.`, `${res.stdout}\n${res.stderr}`.trim());
 }
@@ -303,7 +337,7 @@ export async function removeGitWorktree(ctx: GitEngineContext, input: z.infer<ty
   await revalidateApprovedPath(ctx.workspace, input.path, target, repo.root);
   grant.consume(fingerprint);
 
-  const args = ['worktree', 'remove', ...(input.force ? ['--force'] : []), target.localPath];
+  const args = ['worktree', 'remove', ...(input.force ? ['--force'] : []), target.repoPath];
   const res = await runGit(repo.root, args);
   return makeAdvancedResult('git_worktree_remove', `Removed worktree ${target.localPath}.`, `${res.stdout}\n${res.stderr}`.trim());
 }
@@ -313,12 +347,17 @@ export async function getGitSubmoduleStatus(workspace: Workspace) {
   const res = await runGit(repo.root, ['submodule', 'status']);
   const submodules = res.stdout.split(/\r?\n/).filter(Boolean).map((line) => {
     const state = line[0] ?? ' ';
-    const parts = line.slice(1).trim().split(/\s+/);
+    const status = line.slice(1).trim();
+    const match = /^([0-9a-f]{40,64})\s+(.+)$/i.exec(status);
+    const hash = match?.[1] ?? '';
+    const remainder = match?.[2] ?? status;
+    const descriptionStart = remainder.lastIndexOf(' (');
+    const hasDescription = descriptionStart >= 0 && remainder.endsWith(')');
     return {
       state: state === ' ' ? 'clean' : state === '-' ? 'uninitialized' : state === '+' ? 'modified' : 'conflict',
-      hash: parts[0] ?? '',
-      path: parts[1] ?? '',
-      describe: parts.slice(2).join(' '),
+      hash,
+      path: hasDescription ? remainder.slice(0, descriptionStart) : remainder,
+      describe: hasDescription ? remainder.slice(descriptionStart + 2, -1) : '',
     };
   });
   return { submodules };
@@ -333,14 +372,15 @@ export async function updateGitSubmodules(ctx: GitEngineContext, input: z.infer<
     validated.push(target.repoPath);
     localPaths.push(target.localPath);
   }
-  const fingerprint = approvalFingerprint({ action: 'git_submodule_update', paths: localPaths, init: input.init });
+  const destinations = await getSubmoduleDestinations(repo.root, validated);
+  const fingerprint = approvalFingerprint({ action: 'git_submodule_update', paths: localPaths, destinations, init: input.init });
   const grant = await ctx.approval.request(
     {
       action: 'git_submodule_update',
-      summary: `Update ${localPaths.length} submodule(s)${input.init ? ' (with --init)' : ''}.`,
+      summary: `Update ${localPaths.length} submodule(s)${input.init ? ' (with --init)' : ''}: ${destinations.map((item) => redactRemoteUrl(item)).join('; ')}.`,
       paths: localPaths,
       undoable: false,
-      warning: 'May fetch submodule commits from configured remotes.',
+      warning: 'May fetch submodule commits from the configured destinations shown above.',
     },
     fingerprint,
   );
@@ -355,6 +395,10 @@ export async function updateGitSubmodules(ctx: GitEngineContext, input: z.infer<
   }
   if (currentPaths.length !== localPaths.length || currentPaths.some((path, index) => path !== localPaths[index])) {
     throw new Error('Submodule paths changed after approval. Review and approve the operation again.');
+  }
+  const confirmedDestinations = await getSubmoduleDestinations(repo.root, validated);
+  if (confirmedDestinations.length !== destinations.length || confirmedDestinations.some((destination, index) => destination !== destinations[index])) {
+    throw new Error('Submodule destinations changed while awaiting approval. No update was performed.');
   }
   grant.consume(fingerprint);
 
