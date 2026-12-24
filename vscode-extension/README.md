@@ -78,6 +78,14 @@ The Connections view reports server and tunnel status separately, along with the
 
 Changing the provider, public origin or local port requires a coordinated restart. Reconnect the MCP client if the public origin changes.
 
+## Exposed MCP tool groups
+
+The extension registers axon's full MCP tool catalog scoped by your workspace settings:
+
+- **Always available (read-only)**: file inspection/search, editor/LSP context, Git inspection (status, branches, diffs, history, blame, remotes, stashes, tags, worktrees, submodules, conflicts, clean preview, repo checks/summary), project intelligence (map, dependency graph, symbols, callers, implementations, entry points, config summary, change impact, tooling/script detection, failure analysis), dependency list and license report, static security and redacted secret scans, and advisory workflows (`workspace_review_changes`, `workspace_prepare_commit`, `workspace_debug_failure`, `workspace_prepare_pr`, `workspace_checkpoint_list`, `workspace_checkpoint_compare`, `workspace_release_check`).
+- **When `axon.readOnly` is `false` (local approval required)**: file mutations, Git workflow/integration/recovery actions (stage, unstage, commit, branch create/switch/delete, fetch, pull, push, merge, rebase, cherry-pick, stash, tag, worktree, submodule, bisect, conflict resolution, restore, revert, reset, preview-bound clean), and lifecycle mutations (`workspace_create_feature_branch`, `workspace_sync_branch`, `workspace_checkpoint_create`, `workspace_checkpoint_restore`).
+- **When `axon.enableExec` is `true` and `axon.readOnly` is `false` (local approval required)**: approved command/process tools, structured runners (`project_build`, `project_test`, `project_test_file`, `project_lint`, `project_format_check`, `project_format`, `project_typecheck`, `project_coverage`, `project_build_report`, `workspace_verify_changes`), and package-manager actions (`dependency_tree`, `dependency_outdated`, `dependency_audit`, `dependency_add`, `dependency_remove`, `dependency_update`).
+
 ## Settings
 
 | Setting | Description |
