@@ -1,12 +1,15 @@
 import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { z } from 'zod';
 import { approvalFingerprint } from '../core/approval.js';
 import type { Workspace } from '../core/workspace.js';
 import { listGitTags } from './git-advanced.js';
 import {
+  approvePathGroups,
   getCurrentBranchName,
   getGitRepoContext,
   getOperationState,
+  parseNameStatusGroups,
   runGit,
   truncateOutput,
   assertWorkspaceIsRepositoryRoot,
@@ -125,14 +128,11 @@ export async function prepareWorkspacePr(
   const logRes = await runGit(
     repo.root,
     ['log', `${base}..HEAD`, '--format=%H%x09%s', '--max-count=50'],
-    { allowNonZero: true },
   );
-  const commits = logRes.exitCode === 0
-    ? logRes.stdout.split(/\r?\n/).filter(Boolean).map((line) => {
-      const [hash = '', ...subjectParts] = line.split('\t');
-      return { hash: hash.slice(0, 12), subject: subjectParts.join('\t') };
-    })
-    : [];
+  const commits = logRes.stdout.split(/\r?\n/).filter(Boolean).map((line) => {
+    const [hash = '', ...subjectParts] = line.split('\t');
+    return { hash: hash.slice(0, 12), subject: subjectParts.join('\t') };
+  });
 
   const suggestedTitle = commits.length === 1
     ? (commits[0]?.subject ?? `Update ${head}`)
@@ -232,7 +232,20 @@ export async function compareWorkspaceCheckpoint(
 ) {
   const repo = await getGitRepoContext(workspace);
   const ref = await resolveWorkspaceCheckpoint(workspace, input.ref);
-  const res = await runGit(repo.root, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', ref, '--', repo.pathspec]);
+  const groups = await parseNameStatusGroups(repo, [
+    'diff', '--name-status', '-z', '--find-renames', '--no-ext-diff', '--no-textconv', ref, '--', repo.pathspec,
+  ]);
+  const safe = await approvePathGroups(workspace, repo, groups);
+  if (safe.paths.length === 0) {
+    return {
+      ref,
+      diff: safe.hiddenCount > 0
+        ? 'Changes exist only in hidden sensitive or out-of-workspace paths.'
+        : 'No differences from checkpoint.',
+      truncated: false,
+    };
+  }
+  const res = await runGit(repo.root, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', ref, '--', ...safe.paths]);
   const bounded = truncateOutput(res.stdout);
   return { ref, diff: bounded.text || 'No differences from checkpoint.', truncated: bounded.truncated };
 }
@@ -283,7 +296,7 @@ export async function checkWorkspaceRelease(workspace: Workspace) {
   ]);
 
   const version = typeof pkg?.version === 'string' ? pkg.version : null;
-  const hasChangelog = existsSync(`${workspace.root}/CHANGELOG.md`) || existsSync(`${workspace.root}/changelog.md`);
+  const hasChangelog = existsSync(join(workspace.root, 'CHANGELOG.md')) || existsSync(join(workspace.root, 'changelog.md'));
   const matchingTagExists = version !== null && tags.tags.some((t) => t.name === version || t.name === `v${version}`);
   const noActiveOps = !state.mergeInProgress && !state.rebaseInProgress && !state.cherryPickInProgress && !state.revertInProgress && !state.bisectInProgress;
 
@@ -291,18 +304,20 @@ export async function checkWorkspaceRelease(workspace: Workspace) {
     { name: 'clean-working-tree', passed: status.clean, detail: status.clean ? 'Working tree is clean.' : `${status.entries.length} uncommitted change(s).` },
     { name: 'no-active-git-ops', passed: noActiveOps, detail: noActiveOps ? 'No merge/rebase/cherry-pick/bisect in progress.' : 'Active Git operation detected.' },
     { name: 'version-defined', passed: version !== null, detail: version ? `package.json version: ${version}` : 'No version found in package.json.' },
-    { name: 'changelog-present', passed: hasChangelog, detail: hasChangelog ? 'CHANGELOG.md found.' : 'CHANGELOG.md not found.' },
+    { name: 'changelog-present', passed: hasChangelog, detail: hasChangelog ? 'CHANGELOG.md found.' : 'CHANGELOG.md not found; add release notes before publishing.' },
     { name: 'tag-available', passed: !matchingTagExists, detail: matchingTagExists ? `Tag v${version} already exists.` : `No conflicting tag found for ${version ?? 'unknown'}.` },
+    { name: 'tests-verified', passed: false, detail: 'Not verified by this read-only check. Run the test suite with an approved test command.' },
+    { name: 'build-verified', passed: false, detail: 'Not verified by this read-only check. Run the production build with an approved command.' },
   ];
 
   return {
-    ready: checks.filter((c) => c.name !== 'changelog-present').every((c) => c.passed),
+    ready: checks.every((c) => c.passed),
     version,
     branch: status.branch,
     clean: status.clean,
     hasChangelog,
     matchingTagExists,
     checks,
-    note: 'Local readiness check only. Does not publish, tag, or deploy.',
+    note: 'Local readiness check only. Tests and builds are not executed here; readiness remains false until those checks are verified. Does not publish, tag, or deploy.',
   };
 }
