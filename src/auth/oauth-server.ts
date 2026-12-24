@@ -12,6 +12,7 @@ import { OAuthTokenStore } from './token-store.js';
 import { emitRuntimeLog, type RuntimeLogger } from '../core/runtime-log.js';
 
 const ALLOWED_SCOPES = new Set(['workspace:read', 'workspace:write', 'workspace:exec', 'offline_access']);
+
 const AUTH_CODE_LIFETIME_MS = 5 * 60 * 1000;
 const MAX_OAUTH_STATE_LENGTH = 4_096;
 const MAX_FORM_BYTES = 8 * 1024;
@@ -539,8 +540,9 @@ export function createOAuthRouter(options: OAuthServerOptions): Hono {
     const resourceValue = one(query, 'resource');
     const scopeValue = one(query, 'scope');
 
+
     if (!clientId || !redirectUri || !state || !challenge || !challengeMethod || !resourceValue || !scopeValue || responseType !== 'code') {
-      return errorResponse('invalid_request', 'Authorization requests require client_id, redirect_uri, response_type=code, state, resource, scope and S256 PKCE.');
+      return errorResponse('invalid_request', 'Authorization requests require client_id, redirect_uri, response_type=code, state, resource, scope, and S256 PKCE.');
     }
     const responseMode = one(query, 'response_mode');
     if (responseMode !== null && responseMode !== 'query') return errorResponse('unsupported_response_mode', 'Only the query response mode is supported.');
@@ -575,7 +577,7 @@ export function createOAuthRouter(options: OAuthServerOptions): Hono {
     const redirectHost = new URL(redirectUri).hostname;
     const clientDisplayName = formatClientDisplayName(metadata.client_name, redirectHost);
     const workspaceName = basename(options.config.root) || options.config.root;
-    const scopeSummary = scopes.join(', ');
+    const scopeSummary = `Scopes: ${scopes.join(', ')}`;
     const approvalRequest = {
       action: 'oauth_authorize',
       summary: `${clientDisplayName} wants to connect to ${workspaceName}.`,

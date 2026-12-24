@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { request as httpRequest } from 'node:http';
 import {
   createHttpApp,
   createWorkspace,
@@ -152,6 +153,20 @@ function revealAxonOutput(): void {
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : 'Unknown error.';
+}
+
+/** Check the loopback listener without relying on global fetch/proxy behavior. */
+function checkLocalHttpListener(port: number, timeoutMs = 3_000): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const request = httpRequest({ hostname: '127.0.0.1', port, path: '/', method: 'GET' }, (response) => {
+      const status = response.statusCode ?? 0;
+      response.resume();
+      resolve(status);
+    });
+    request.setTimeout(timeoutMs, () => request.destroy(new Error(`Local listener check timed out after ${timeoutMs}ms.`)));
+    request.once('error', reject);
+    request.end();
+  });
 }
 
 function readSidebarSettings(): SidebarSettings {
@@ -398,10 +413,8 @@ async function startAxon(context: vscode.ExtensionContext): Promise<void> {
       server = await startHttpServer(http.app, config.port);
 
       logExtension('info', 'Checking the local server listener…');
-      const healthResponse = await fetch(`http://127.0.0.1:${config.port}/`, {
-        signal: AbortSignal.timeout(3_000),
-      });
-      logExtension('info', `Server self-check passed (HTTP ${healthResponse.status}; listener is responding).`);
+      const healthStatus = await checkLocalHttpListener(config.port);
+      logExtension('info', `Server self-check passed (HTTP ${healthStatus}; listener is responding).`);
 
       // The local HTTP server is now available, so the Cloudflare connector
       // can establish its route. ngrok was prepared earlier to discover its

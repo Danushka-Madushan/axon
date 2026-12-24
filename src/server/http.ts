@@ -233,7 +233,10 @@ export function createHttpApp(options: CreateHttpAppOptions): HttpAppResult {
     return createWorkspaceMcpServer(options.workspace, {
       readOnly: options.config.readOnly || !allowMutations,
       allowMutations,
-      allowExec: !options.config.readOnly && options.config.enableExec && (authInfo?.scopes.includes('workspace:exec') ?? false),
+      // Command availability follows the owner's server setting, not optional
+      // OAuth scopes that some MCP clients do not request. Execution itself
+      // remains allowlisted and requires fresh local owner approval.
+      allowExec: !options.config.readOnly && options.config.enableExec,
       commandAllowlist: options.config.allowedCommands,
       commandDenylist: options.config.deniedCommands,
       commandTimeoutMs: options.config.commandTimeoutMs,

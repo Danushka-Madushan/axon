@@ -210,7 +210,7 @@ Copy .env.example to .env and adjust the values as needed. The CLI also accepts 
 - The client needs workspace:read to use workspace tools.
 - Mutation tools normally require workspace:write. ALLOW_MUTATIONS_WITH_READ_SCOPE=true changes tool exposure for read-scope clients, but does not remove local approval.
 - READ_ONLY=true always disables mutations.
-- Command and managed-process tools require both server-side ENABLE_EXEC=true and client-side workspace:exec.
+- Command and managed-process tools are exposed when ENABLE_EXEC=true and READ_ONLY=false. They do not depend on clients requesting workspace:exec; each command still requires local owner approval and must pass the configured allowlist/denylist and workspace restrictions.
 - Existing command allow/deny rules, workspace restrictions, protected paths, validation and timeouts remain in force.
 
 ## Local data

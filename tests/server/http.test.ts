@@ -412,7 +412,7 @@ describe('axon HTTP boundary', () => {
     }
   });
 
-  it('exposes command and managed-process tools only to exec-scope clients when execution is enabled', async () => {
+  it('exposes command and managed-process tools to read-scope clients when execution is enabled', async () => {
     const temporaryRoot = await mkdtemp(join(tmpdir(), 'axon-http-exec-tools-'));
     let http: ReturnType<typeof createHttpApp> | undefined;
     try {
@@ -423,7 +423,7 @@ describe('axon HTTP boundary', () => {
       const issued = await tokenStore.issue(
         'https://client.example/metadata.json',
         'https://bridge.example/mcp',
-        ['workspace:read', 'workspace:exec'],
+        ['workspace:read'],
       );
       http = createHttpApp({
         config: { ...config(workspaceRoot), enableExec: true },
