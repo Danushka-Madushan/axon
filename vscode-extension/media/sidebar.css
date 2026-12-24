@@ -323,6 +323,41 @@ button.segment {
   transition: border-color .12s, background-color .12s, color .12s;
 }
 
+.log-level-segmented {
+  gap: 0;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+button.segment[data-log-level-choice] {
+  min-height: 32px;
+  padding: 6px 4px;
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--dim);
+  background: transparent;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+button.segment[data-log-level-choice]:last-child {
+  border-right: 0;
+}
+
+button.segment[data-log-level-choice].active {
+  color: var(--vscode-button-foreground);
+  background: var(--accent);
+}
+
+button.segment[data-log-level-choice]:hover:not(:disabled):not(.active) {
+  color: var(--vscode-foreground);
+  background: color-mix(in srgb, var(--vscode-foreground) 7%, var(--surface));
+}
+
 button.segment .provider-icon {
   width: 20px;
   height: 20px;
@@ -681,7 +716,7 @@ button.approval-alert:hover:not(:disabled) {
 
 /* Forms */
 .field {
-  margin-bottom: 14px;
+  padding-top: 10px;
 }
 
 .field label,
