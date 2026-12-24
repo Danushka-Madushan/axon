@@ -110,7 +110,7 @@ export function registerWorkspaceCommandTools(
     'run_command',
     {
       title: 'Run an approved workspace command',
-      description: 'Execute one allowlisted program with an argument array (never through a shell), using a working directory inside the workspace. Requires ENABLE_EXEC=true, workspace:exec OAuth scope, and a fresh local owner approval for the exact command. Child environment is scrubbed, runtime/output are bounded, and process trees are terminated on timeout or cancellation.',
+      description: 'Execute one allowlisted program with an argument array (never through a shell), using a working directory inside the workspace. Requires ENABLE_EXEC=true and a fresh local owner approval for the exact command. Child environment is scrubbed, runtime/output are bounded, and process trees are terminated on timeout or cancellation.',
       inputSchema: runCommandInputSchema,
       outputSchema: commandOutputSchema,
       annotations: {
@@ -136,7 +136,7 @@ export function registerWorkspaceCommandTools(
     'run_tests',
     {
       title: 'Run a project test suite',
-      description: 'Run the selected test runner (npm test, pytest, cargo test, go test ./..., or dotnet test) with bounded runtime and output. Requires ENABLE_EXEC=true, workspace:exec OAuth scope, allowlist permission and local owner approval.',
+      description: 'Run the selected test runner (npm test, pytest, cargo test, go test ./..., or dotnet test) with bounded runtime and output. Requires ENABLE_EXEC=true, allowlist permission and local owner approval.',
       inputSchema: runTestsInputSchema,
       outputSchema: commandOutputSchema,
       annotations: {
@@ -164,7 +164,7 @@ export function registerWorkspaceProcessTools(server: McpServer, manager: Proces
     'start_process',
     {
       title: 'Start a managed workspace process',
-      description: 'Start one allowlisted executable without a shell, inside the workspace. Returns a axon process ID for later output, stdin and stop calls. Requires ENABLE_EXEC=true, workspace:exec and local owner approval. Managed processes are stopped when axon shuts down.',
+      description: 'Start one allowlisted executable without a shell, inside the workspace. Returns a axon process ID for later output, stdin and stop calls. Requires ENABLE_EXEC=true and local owner approval. Managed processes are stopped when axon shuts down.',
       inputSchema: startProcessInputSchema,
       outputSchema: processOutputSchema,
       annotations: {

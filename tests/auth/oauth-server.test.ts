@@ -234,6 +234,7 @@ describe('axon OAuth authorization server', () => {
     }
   });
 
+
   it('supports persisted Dynamic Client Registration as a public-client fallback', async () => {
     const temporaryRoot = await mkdtemp(join(tmpdir(), 'axon-oauth-dcr-'));
     const stateDirectory = join(temporaryRoot, 'state');
