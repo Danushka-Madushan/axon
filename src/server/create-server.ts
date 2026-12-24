@@ -8,6 +8,7 @@ import type { Workspace } from '../core/workspace.js';
 import { registerWorkspaceMutationTools, registerWorkspaceReadTools } from '../tools/register.js';
 import { registerGitMutationTools, registerGitReadTools } from '../tools/register-git.js';
 import { registerProjectReadTools, registerProjectRunnerTools } from '../tools/register-project.js';
+import { registerDependencyExecTools, registerSecurityReadTools } from '../tools/register-security.js';
 import { registerProjectContextTools, registerWorkspaceCommandTools, registerWorkspaceProcessTools } from '../tools/register.js';
 import type { ProcessManager } from '../tools/processes.js';
 import type { ProjectContextStore } from '../core/project-context.js';
@@ -42,6 +43,7 @@ export function createWorkspaceMcpServer(workspace: Workspace, options: CreateSe
   registerWorkspaceReadTools(server, workspace);
   registerGitReadTools(server, workspace);
   registerProjectReadTools(server, workspace);
+  registerSecurityReadTools(server, workspace);
   if (options.projectContextStore) {
     registerProjectContextTools(server, options.projectContextStore, !options.readOnly && options.allowMutations === true);
   }
@@ -74,6 +76,7 @@ export function createWorkspaceMcpServer(workspace: Workspace, options: CreateSe
     };
     registerWorkspaceCommandTools(server, commandContext);
     registerProjectRunnerTools(server, commandContext);
+    registerDependencyExecTools(server, commandContext);
     if (options.processManager) registerWorkspaceProcessTools(server, options.processManager);
   }
   options.editorToolRegistrar?.(server, workspace);

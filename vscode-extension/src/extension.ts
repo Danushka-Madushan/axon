@@ -33,7 +33,7 @@ import {
 } from './sidebar-provider.js';
 
 const APPROVAL_TIMEOUT_MS = 60_000;
-const DEFAULT_ALLOWED_COMMANDS = ['node', 'npm', 'python', 'python3', 'git', 'pytest'];
+const DEFAULT_ALLOWED_COMMANDS = ['node', 'npm', 'pnpm', 'yarn', 'bun', 'python', 'python3', 'git', 'pytest'];
 const DEFAULT_DENIED_COMMANDS = [
   'cmd', 'cmd.exe', 'powershell', 'powershell.exe', 'pwsh', 'pwsh.exe',
   'bash', 'bash.exe', 'sh', 'sh.exe', 'zsh', 'zsh.exe',
