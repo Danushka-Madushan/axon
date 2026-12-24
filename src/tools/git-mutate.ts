@@ -452,12 +452,11 @@ export async function pushGitRemote(ctx: GitEngineContext, input: z.infer<typeof
     },
     fingerprint,
   );
-  grant.consume(fingerprint);
-
   const confirmedPushUrls = await getRemoteUrls(repo.root, remote, 'push');
   if (confirmedPushUrls.length !== pushUrls.length || confirmedPushUrls.some((url, index) => url !== pushUrls[index])) {
     throw new Error('Push destination changed while awaiting approval. No push was performed.');
   }
+  grant.consume(fingerprint);
 
   const args = ['push', ...(input.setUpstream ? ['--set-upstream'] : []), remote, branchArg];
   const res = await runGit(repo.root, args, { timeoutMs: 30_000 });
