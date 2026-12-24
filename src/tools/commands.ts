@@ -2,7 +2,7 @@ import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { lstat, access } from 'node:fs/promises';
 import { constants } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { z } from 'zod';
 import { ApprovalService, approvalFingerprint } from '../core/approval.js';
 import { resolveWorkspacePath, type Workspace } from '../core/workspace.js';
@@ -118,18 +118,22 @@ export function scrubEnvironment(): NodeJS.ProcessEnv {
 }
 
 export async function resolveExecutable(command: string): Promise<Executable> {
-  if (command === 'node') return { file: process.execPath, argsPrefix: [] };
+  // process.execPath may be Code.exe inside a VS Code/Electron extension host.
+  if (command === 'node') return { file: 'node', argsPrefix: [] };
   if (command === 'npm' && process.platform === 'win32') {
+    const pathCandidates = (process.env['PATH'] ?? '').split(delimiter)
+      .filter(Boolean)
+      .map((directory) => join(directory, 'node_modules', 'npm', 'bin', 'npm-cli.js'));
     const candidates = [
       process.env['npm_execpath'],
-      join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+      ...pathCandidates,
       // Bun, pnpm and Yarn also set npm_execpath, to their own entry points.
       // Running those with Node would fail or use the wrong package manager.
     ].filter((value): value is string => value !== undefined && /(^|[\\/])npm-cli\.js$/i.test(value));
     for (const candidate of candidates) {
       try {
         await access(candidate, constants.R_OK);
-        return { file: process.execPath, argsPrefix: [candidate] };
+        return { file: 'node', argsPrefix: [candidate] };
       } catch {
         // Try the next trusted npm installation location.
       }
@@ -304,6 +308,7 @@ export async function runWorkspaceCommand(
   });
   const cwdInfo = await lstat(absoluteCwd);
   if (!cwdInfo.isDirectory()) throw new Error('cwd must resolve to a directory inside the configured workspace.');
+  const rootInfo = await lstat(context.workspace.root);
 
   const timeoutMs = Math.min(input.timeoutMs ?? context.maximumTimeoutMs ?? DEFAULT_TIMEOUT_MS, context.maximumTimeoutMs, HARD_TIMEOUT_MS);
   const executable = await resolveExecutable(command);
@@ -321,9 +326,29 @@ export async function runWorkspaceCommand(
     undoable: false,
     warning: 'Commands can execute project code and may change files or access resources using the operating-system account. Shells and command wrappers are blocked; the executable and exact arguments are shown here for approval.',
   }, fingerprint);
+  // Approval can take time; ensure the approved working directory and workspace
+  // root still identify the same filesystem objects before spawning anything.
+  const approvedCwd = await resolveWorkspacePath(context.workspace, input.cwd, {
+    operation: 'read',
+    mustExist: true,
+  });
+  const [approvedRootInfo, approvedCwdInfo] = await Promise.all([
+    lstat(context.workspace.root),
+    lstat(approvedCwd),
+  ]);
+  if (
+    !approvedCwdInfo.isDirectory()
+    || approvedCwd !== absoluteCwd
+    || approvedRootInfo.dev !== rootInfo.dev
+    || approvedRootInfo.ino !== rootInfo.ino
+    || approvedCwdInfo.dev !== cwdInfo.dev
+    || approvedCwdInfo.ino !== cwdInfo.ino
+  ) {
+    throw new Error('Command working directory changed while awaiting approval. Review and approve the operation again.');
+  }
   grant.consume(fingerprint);
 
-  return spawnApprovedCommand(executable, input.args, absoluteCwd, timeoutMs, signal);
+  return spawnApprovedCommand(executable, input.args, approvedCwd, timeoutMs, signal);
 }
 
 export async function runWorkspaceTests(
