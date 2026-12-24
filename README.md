@@ -201,7 +201,7 @@ Copy .env.example to .env and adjust the values as needed. The CLI also accepts 
 | ENABLE_EXEC | false | Enables command and managed-process tools on the server. |
 | ALLOW_MUTATIONS_WITH_READ_SCOPE | false | Allows mutation tools to be exposed to clients with only workspace:read; local approval is still required. |
 | ALLOWED_ORIGINS | Empty | Optional comma-separated browser origins accepted by the HTTP layer. |
-| ALLOWED_COMMANDS | node,npm,python,python3,git,pytest | Executable names permitted when execution is enabled. |
+| ALLOWED_COMMANDS | node,npm,pnpm,yarn,bun,python,python3,git,pytest | Executable names permitted when execution is enabled. Package managers are allowlisted by default; execution still requires the execution capability and local approval. |
 | DENIED_COMMANDS | Shells and command wrappers | Additional executable names denied by policy. |
 | COMMAND_TIMEOUT_MS | 30000 | Default command timeout, from 1,000 to 120,000 milliseconds. |
 
