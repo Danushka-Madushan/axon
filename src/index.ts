@@ -128,3 +128,18 @@ export {
   prepareWorkspaceCommit,
   reviewWorkspaceChanges,
 } from './tools/workspace-workflows.js';
+export {
+  addDependencies,
+  getDependencyLicenseReport,
+  getDependencyOutdated,
+  getDependencyTree,
+  listDependencies,
+  removeDependencies,
+  runDependencyAudit,
+  updateDependencies,
+} from './tools/dependencies.js';
+export {
+  debugWorkspaceFailure,
+  runSecurityScan,
+  runSecuritySecretScan,
+} from './tools/security.js';
