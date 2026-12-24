@@ -143,3 +143,29 @@ export {
   runSecurityScan,
   runSecuritySecretScan,
 } from './tools/security.js';
+export {
+  checkGitRepo,
+  createGitTag,
+  createGitWorktree,
+  deleteGitTag,
+  finishGitBisect,
+  getGitRepoSummary,
+  getGitSubmoduleStatus,
+  listGitTags,
+  listGitWorktrees,
+  pushGitTag,
+  removeGitWorktree,
+  startGitBisect,
+  stepGitBisect,
+  updateGitSubmodules,
+} from './tools/git-advanced.js';
+export {
+  checkWorkspaceRelease,
+  compareWorkspaceCheckpoint,
+  createWorkspaceCheckpoint,
+  createWorkspaceFeatureBranch,
+  listWorkspaceCheckpoints,
+  prepareWorkspacePr,
+  restoreWorkspaceCheckpoint,
+  syncWorkspaceBranch,
+} from './tools/workspace-lifecycle.js';
