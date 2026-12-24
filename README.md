@@ -183,7 +183,7 @@ axon is designed around explicit local control, but it is important to understan
 - Remote MCP access is protected by OAuth 2.0 authorization with PKCE and bearer access tokens.
 - Workspace tools require the relevant client scope, normally workspace:read.
 - Mutation tools normally require workspace:write.
-- Command and managed-process tools additionally require ENABLE_EXEC=true and the client's workspace:exec scope.
+- Command and managed-process tools additionally require ENABLE_EXEC=true and READ_ONLY=false. The optional workspace:exec scope is not required for these tools; local owner approval and the configured executable policy still apply.
 - Local approval remains required for protected operations. Turbo Mode removes prompts only for its explicit supported allowlist during the active session; it does not grant new scopes or capabilities.
 
 ### Execution risk
@@ -302,7 +302,7 @@ Marketplace publishing is not configured. A release asset does not imply that th
 | Cloudflare executable not found | Install cloudflared on the extension host. In Remote SSH, WSL or a Dev Container, this may be a different machine from the desktop. |
 | ngrok authentication fails | Re-enter the Authtoken through the extension's Configure action and retry. |
 | Mutation tools are not available | Check READ_ONLY, client OAuth scopes and ALLOW_MUTATIONS_WITH_READ_SCOPE. |
-| Command tools are not available | Check ENABLE_EXEC, the client's workspace:exec scope and the executable allow/deny policy. |
+| Command tools are not available | Check ENABLE_EXEC, READ_ONLY and the executable allow/deny policy. The optional workspace:exec scope is not required. |
 | Approval page is unreachable | For standalone mode, open it locally at 127.0.0.1; it is intentionally not exposed through the public tunnel. |
 
 For extension-specific diagnostics, open **View → Output → axon** in VS Code.
