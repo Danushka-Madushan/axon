@@ -414,6 +414,11 @@
     }
 
     if (!settingsDirty) {
+      document.querySelectorAll('[data-log-level-choice]').forEach((node) => {
+        const selected = node.dataset.logLevelChoice === (settings.logLevel || 'normal');
+        node.setAttribute('aria-checked', String(selected));
+        node.classList.toggle('active', selected);
+      });
       byId('setting-read-only').checked = settings.readOnly;
       byId('setting-enable-exec').checked = settings.enableExec;
       byId('setting-read-scope-mutations').checked = settings.allowMutationsWithReadScope;
@@ -447,6 +452,28 @@
 
   document.querySelectorAll('[data-tab-target]').forEach((node) => {
     node.addEventListener('click', () => setTab(node.dataset.tabTarget));
+  });
+
+  document.querySelectorAll('[data-log-level-choice]').forEach((node) => {
+    node.addEventListener('click', () => {
+      document.querySelectorAll('[data-log-level-choice]').forEach((choice) => {
+        const selected = choice === node;
+        choice.setAttribute('aria-checked', String(selected));
+        choice.classList.toggle('active', selected);
+      });
+      settingsDirty = true;
+    });
+    node.addEventListener('keydown', (event) => {
+      const choices = Array.from(document.querySelectorAll('[data-log-level-choice]'));
+      const current = choices.indexOf(node);
+      let next = current;
+      if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (current + 1) % choices.length;
+      else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (current - 1 + choices.length) % choices.length;
+      else return;
+      event.preventDefault();
+      choices[next]?.click();
+      choices[next]?.focus();
+    });
   });
 
   document.addEventListener('click', (event) => {
@@ -531,8 +558,10 @@
         commandTimeoutMs: Number(byId('setting-timeout').value),
         allowedCommands: byId('setting-allowlist').value,
         deniedCommands: byId('setting-denylist').value,
+        logLevel: document.querySelector('[data-log-level-choice][aria-checked="true"]')?.dataset.logLevelChoice || 'normal',
       }),
     });
+    settingsDirty = false;
   });
 
   byId('connection-form').addEventListener('input', () => {
