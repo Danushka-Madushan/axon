@@ -10,6 +10,7 @@ import {
   getOperationState,
   getUnmergedPaths,
   redactGitOutput,
+  redactRemoteUrl,
   runGit,
   truncateOutput,
   validateBranchName,
@@ -21,6 +22,31 @@ import {
   type GitEngineContext,
 } from './git-common.js';
 import { previewGitClean } from './git-inspect.js';
+
+async function revalidateApprovedGitPaths(
+  ctx: GitEngineContext,
+  expectedRepoRoot: string,
+  targets: readonly { inputPath: string; localPath: string; repoPath: string }[],
+): Promise<void> {
+  const currentRepo = await getGitRepoContext(ctx.workspace);
+  if (currentRepo.root !== expectedRepoRoot) {
+    throw new Error('Git repository root changed after approval. Review and approve the operation again.');
+  }
+  for (const target of targets) {
+    const current = await validateWorkspaceGitPath(ctx.workspace, currentRepo, target.inputPath, { mustExist: false });
+    if (current.localPath !== target.localPath || current.repoPath !== target.repoPath) {
+      throw new Error('Git operation path changed after approval. Review and approve the operation again.');
+    }
+  }
+}
+
+async function getRemoteUrls(repoRoot: string, remote: string, direction: 'fetch' | 'push'): Promise<string[]> {
+  const args = ['remote', 'get-url', ...(direction === 'push' ? ['--push'] : []), '--all', remote];
+  const result = await runGit(repoRoot, args);
+  const urls = result.stdout.split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
+  if (urls.length === 0) throw new Error(`Remote "${remote}" has no ${direction} URL.`);
+  return urls;
+}
 
 // Input schemas
 export const gitStageInputSchema = z.object({
@@ -343,16 +369,21 @@ export async function fetchGitRemote(ctx: GitEngineContext, input: z.infer<typeo
   const remote = validateRemoteName(input.remote);
   const repo = await getGitRepoContext(ctx.workspace);
   await assertWorkspaceIsRepositoryRoot(ctx.workspace, repo);
-  const fingerprint = approvalFingerprint({ action: 'git_fetch', remote, prune: input.prune });
+  const fetchUrls = await getRemoteUrls(repo.root, remote, 'fetch');
+  const fingerprint = approvalFingerprint({ action: 'git_fetch', remote, fetchUrls, prune: input.prune });
   const grant = await ctx.approval.request(
     {
       action: 'git_fetch',
-      summary: `Fetch updates from remote "${remote}"${input.prune ? ' with --prune' : ''}.`,
+      summary: `Fetch from ${fetchUrls.map(redactRemoteUrl).join(', ')} (remote "${remote}")${input.prune ? ' with --prune' : ''}.`,
       paths: [],
       undoable: false,
     },
     fingerprint,
   );
+  const confirmedUrls = await getRemoteUrls(repo.root, remote, 'fetch');
+  if (confirmedUrls.length !== fetchUrls.length || confirmedUrls.some((url, index) => url !== fetchUrls[index])) {
+    throw new Error('Fetch destination changed while awaiting approval. No fetch was performed.');
+  }
   grant.consume(fingerprint);
 
   const args = ['fetch', ...(input.prune ? ['--prune'] : []), remote];
@@ -369,17 +400,22 @@ export async function pullGitRemote(ctx: GitEngineContext, input: z.infer<typeof
   const state = await getOperationState(repo);
   assertNoCompetingOperation(state);
 
-  const fingerprint = approvalFingerprint({ action: 'git_pull', remote, branch: branchArg, strategy: input.strategy });
+  const fetchUrls = await getRemoteUrls(repo.root, remote, 'fetch');
+  const fingerprint = approvalFingerprint({ action: 'git_pull', remote, fetchUrls, branch: branchArg, strategy: input.strategy });
   const grant = await ctx.approval.request(
     {
       action: 'git_pull',
-      summary: `Pull from remote "${remote}"${branchArg ? ` branch "${branchArg}"` : ''} using ${input.strategy}.`,
+      summary: `Pull from ${fetchUrls.map(redactRemoteUrl).join(', ')} (remote "${remote}")${branchArg ? ` branch "${branchArg}"` : ''} using ${input.strategy}.`,
       paths: [],
       undoable: false,
       warning: 'Modifies the current branch and working tree from the remote.',
     },
     fingerprint,
   );
+  const confirmedUrls = await getRemoteUrls(repo.root, remote, 'fetch');
+  if (confirmedUrls.length !== fetchUrls.length || confirmedUrls.some((url, index) => url !== fetchUrls[index])) {
+    throw new Error('Pull destination changed while awaiting approval. No pull was performed.');
+  }
   grant.consume(fingerprint);
 
   const strategyFlag = input.strategy === 'ff-only' ? '--ff-only' : input.strategy === 'rebase' ? '--rebase' : '--no-rebase';
@@ -393,9 +429,7 @@ export async function pushGitRemote(ctx: GitEngineContext, input: z.infer<typeof
   const remote = validateRemoteName(input.remote);
   const repo = await getGitRepoContext(ctx.workspace);
   await assertWorkspaceIsRepositoryRoot(ctx.workspace, repo);
-  const pushUrlResult = await runGit(repo.root, ['remote', 'get-url', '--push', remote]);
-  const pushUrl = pushUrlResult.stdout.trim();
-  if (!pushUrl) throw new Error(`Remote "${remote}" has no push destination.`);
+  const pushUrls = await getRemoteUrls(repo.root, remote, 'push');
   const branchArg = input.branch ? validateBranchName(input.branch) : await getCurrentBranchName(repo);
   if (branchArg === 'HEAD' || branchArg === 'unborn') {
     throw new Error('Cannot push from a detached HEAD or unborn branch without specifying a branch name.');
@@ -404,14 +438,14 @@ export async function pushGitRemote(ctx: GitEngineContext, input: z.infer<typeof
   const fingerprint = approvalFingerprint({
     action: 'git_push',
     remote,
-    pushUrl,
+    pushUrls,
     branch: branchArg,
     setUpstream: input.setUpstream,
   });
   const grant = await ctx.approval.request(
     {
       action: 'git_push',
-      summary: `Push branch "${branchArg}" to ${redactGitOutput(pushUrl)} (remote "${remote}")${input.setUpstream ? ' and set upstream' : ''}.`,
+      summary: `Push branch "${branchArg}" to ${pushUrls.map(redactRemoteUrl).join(', ')} (remote "${remote}")${input.setUpstream ? ' and set upstream' : ''}.`,
       paths: [],
       undoable: false,
       warning: 'Remote mutation: publishes local commits to the destination remote.',
@@ -420,8 +454,8 @@ export async function pushGitRemote(ctx: GitEngineContext, input: z.infer<typeof
   );
   grant.consume(fingerprint);
 
-  const confirmedPushUrl = (await runGit(repo.root, ['remote', 'get-url', '--push', remote])).stdout.trim();
-  if (confirmedPushUrl !== pushUrl) {
+  const confirmedPushUrls = await getRemoteUrls(repo.root, remote, 'push');
+  if (confirmedPushUrls.length !== pushUrls.length || confirmedPushUrls.some((url, index) => url !== pushUrls[index])) {
     throw new Error('Push destination changed while awaiting approval. No push was performed.');
   }
 
@@ -713,6 +747,7 @@ export async function resolveGitConflict(ctx: GitEngineContext, input: z.infer<t
     },
     fingerprint,
   );
+  await revalidateApprovedGitPaths(ctx, repo.root, [{ inputPath: input.path, ...target }]);
   grant.consume(fingerprint);
 
   if (input.mode === 'ours' || input.mode === 'theirs') {
@@ -746,6 +781,12 @@ export async function markGitConflictResolved(ctx: GitEngineContext, input: z.in
     },
     fingerprint,
   );
+  await revalidateApprovedGitPaths(ctx, repo.root, [{ inputPath: input.path, ...target }]);
+  const approvedPath = await resolveWorkspacePath(ctx.workspace, target.localPath, { operation: 'read', mustExist: true });
+  const approvedContent = await readFile(approvedPath, 'utf8');
+  if (/^(<{7}|={7}|>{7})(?:\s|$)/m.test(approvedContent)) {
+    throw new Error(`Conflict markers appeared in "${target.localPath}" while awaiting approval. Review the file and try again.`);
+  }
   grant.consume(fingerprint);
 
   const res = await runGit(repo.root, ['add', '--', target.repoPath]);
@@ -824,6 +865,10 @@ export async function restoreGitFiles(ctx: GitEngineContext, input: z.infer<type
     },
     fingerprint,
   );
+  await revalidateApprovedGitPaths(ctx, repo.root, validated.map((target, index) => ({
+    inputPath: input.paths[index]!,
+    ...target,
+  })));
   grant.consume(fingerprint);
 
   const args = [
