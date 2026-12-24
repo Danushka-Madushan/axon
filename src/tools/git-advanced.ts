@@ -3,6 +3,7 @@ import { approvalFingerprint } from '../core/approval.js';
 import type { Workspace } from '../core/workspace.js';
 import {
   assertNoCompetingOperation,
+  assertWorkspaceIsRepositoryRoot,
   getCurrentBranchName,
   getGitRepoContext,
   getOperationState,
@@ -209,6 +210,7 @@ export async function createGitTag(ctx: GitEngineContext, input: z.infer<typeof 
   const name = validateTagName(input.name);
   const target = validateRevision(input.target);
   const repo = await getGitRepoContext(ctx.workspace);
+  await assertWorkspaceIsRepositoryRoot(ctx.workspace, repo);
   const fingerprint = approvalFingerprint({ action: 'git_tag_create', name, target, message: input.message ?? null });
   const grant = await ctx.approval.request(
     {
@@ -231,6 +233,7 @@ export async function createGitTag(ctx: GitEngineContext, input: z.infer<typeof 
 export async function deleteGitTag(ctx: GitEngineContext, input: z.infer<typeof gitTagDeleteInputSchema>) {
   const name = validateTagName(input.name);
   const repo = await getGitRepoContext(ctx.workspace);
+  await assertWorkspaceIsRepositoryRoot(ctx.workspace, repo);
   const fingerprint = approvalFingerprint({ action: 'git_tag_delete', name });
   const grant = await ctx.approval.request(
     {
@@ -252,6 +255,7 @@ export async function pushGitTag(ctx: GitEngineContext, input: z.infer<typeof gi
   const name = validateTagName(input.name);
   const remote = validateRemoteName(input.remote);
   const repo = await getGitRepoContext(ctx.workspace);
+  await assertWorkspaceIsRepositoryRoot(ctx.workspace, repo);
   const pushUrls = (await runGit(repo.root, ['remote', 'get-url', '--push', '--all', remote])).stdout.split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
   if (pushUrls.length === 0) throw new Error(`Remote "${remote}" has no push destination.`);
   const fingerprint = approvalFingerprint({ action: 'git_tag_push', name, remote, pushUrls });
@@ -380,7 +384,7 @@ export async function updateGitSubmodules(ctx: GitEngineContext, input: z.infer<
       summary: `Update ${localPaths.length} submodule(s)${input.init ? ' (with --init)' : ''}: ${destinations.map((item) => redactRemoteUrl(item)).join('; ')}.`,
       paths: localPaths,
       undoable: false,
-      warning: 'May fetch submodule commits from the configured destinations shown above.',
+      warning: 'Fetches if needed and checks out the repository-pinned submodule commits from the destinations shown above.',
     },
     fingerprint,
   );
@@ -402,7 +406,7 @@ export async function updateGitSubmodules(ctx: GitEngineContext, input: z.infer<
   }
   grant.consume(fingerprint);
 
-  const args = ['submodule', 'update', ...(input.init ? ['--init'] : []), '--', ...validated];
+  const args = ['submodule', 'update', '--checkout', ...(input.init ? ['--init'] : []), '--', ...validated];
   const res = await runGit(repo.root, args, { timeoutMs: 30_000 });
   return makeAdvancedResult('git_submodule_update', `Updated ${localPaths.length} submodule(s).`, `${res.stdout}\n${res.stderr}`.trim());
 }
@@ -411,6 +415,7 @@ export async function startGitBisect(ctx: GitEngineContext, input: z.infer<typeo
   const bad = validateRevision(input.bad);
   const good = validateRevision(input.good);
   const repo = await getGitRepoContext(ctx.workspace);
+  await assertWorkspaceIsRepositoryRoot(ctx.workspace, repo);
   const state = await getOperationState(repo);
   assertNoCompetingOperation(state);
 
@@ -427,6 +432,7 @@ export async function startGitBisect(ctx: GitEngineContext, input: z.infer<typeo
 
 export async function stepGitBisect(ctx: GitEngineContext, input: z.infer<typeof gitBisectStepInputSchema>) {
   const repo = await getGitRepoContext(ctx.workspace);
+  await assertWorkspaceIsRepositoryRoot(ctx.workspace, repo);
   const state = await getOperationState(repo);
   if (!state.bisectInProgress) {
     throw new Error('No bisect session is currently in progress.');
@@ -444,6 +450,7 @@ export async function stepGitBisect(ctx: GitEngineContext, input: z.infer<typeof
 
 export async function finishGitBisect(ctx: GitEngineContext) {
   const repo = await getGitRepoContext(ctx.workspace);
+  await assertWorkspaceIsRepositoryRoot(ctx.workspace, repo);
   const state = await getOperationState(repo);
   if (!state.bisectInProgress) {
     throw new Error('No bisect session is currently in progress.');
