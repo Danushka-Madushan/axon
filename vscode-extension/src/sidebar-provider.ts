@@ -4,6 +4,7 @@ import type { TunnelSettings } from './tunnel/settings.js';
 import type { TunnelSnapshot } from './tunnel/types.js';
 
 export interface SidebarSettings {
+  readonly logLevel: 'minimal' | 'normal' | 'verbose';
   readonly port: number;
   readonly publicUrl: string;
   readonly readOnly: boolean;
@@ -498,6 +499,16 @@ export class AxonSidebarProvider implements vscode.WebviewViewProvider {
           <input id="setting-read-scope-mutations" type="checkbox">
         </label>
       </article>
+      <article class="card settings-card">
+        <div class="card-label">LOG LEVEL</div>
+        <div class="field">
+          <div class="segmented log-level-segmented" role="radiogroup" aria-label="Log Level">
+            <button class="segment" type="button" role="radio" aria-checked="false" data-log-level-choice="minimal">Minimal</button>
+            <button class="segment" type="button" role="radio" aria-checked="true" data-log-level-choice="normal">Normal</button>
+            <button class="segment" type="button" role="radio" aria-checked="false" data-log-level-choice="verbose">Verbose</button>
+          </div>
+        </div>
+      </article>
       <details class="card advanced-card">
         <summary><span><strong>Command policy</strong><small>Timeout and Configurations</small></span></summary>
         <div class="field">
@@ -537,7 +548,8 @@ function isTunnelSettings(value: unknown): value is TunnelSettings {
 function isSidebarSettings(value: unknown): value is SidebarSettings {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
   const settings = value as Record<string, unknown>;
-  return Number.isInteger(settings['port'])
+  return ['minimal', 'normal', 'verbose'].includes(String(settings['logLevel']))
+    && Number.isInteger(settings['port'])
     && typeof settings['publicUrl'] === 'string'
     && typeof settings['readOnly'] === 'boolean'
     && typeof settings['enableExec'] === 'boolean'

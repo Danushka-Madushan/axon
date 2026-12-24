@@ -101,6 +101,12 @@
           "default": false,
           "description": "Expose file mutation tools to clients that request only workspace:read. Every mutation still requires local owner approval."
         },
+        "axon.logLevel": {
+          "type": "string",
+          "enum": ["minimal", "normal", "verbose"],
+          "default": "normal",
+          "description": "Controls the detail written to the Axon VS Code Output channel."
+        },
         "axon.allowedCommands": {
           "type": "array",
           "items": {

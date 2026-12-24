@@ -91,6 +91,34 @@ let startPromise: Promise<void> | undefined;
 let starting = false;
 let sidebar: AxonSidebarProvider | undefined;
 let outputChannel: vscode.LogOutputChannel | undefined;
+type ExtensionLogLevel = SidebarSettings['logLevel'];
+
+function currentLogLevel(): ExtensionLogLevel {
+  const value = vscode.workspace.getConfiguration('axon').get<string>('logLevel', 'normal');
+  return value === 'minimal' || value === 'verbose' ? value : 'normal';
+}
+
+function runtimeLogMessage(event: RuntimeLogEvent, level: ExtensionLogLevel): string | undefined {
+  if (level === 'verbose') return event.message;
+  const invoked = event.message.match(/^MCP tool invoked: ([^ |]+)/);
+  const completed = event.message.match(/^MCP tool (success|error): ([^(]+) \((\d+ms)\)/);
+  const failed = event.message.match(/^MCP tool failed: ([^(]+) \((\d+ms)\)/);
+  if (level === 'minimal') {
+    if (invoked) return `Action invoked: ${invoked[1]}`;
+    if (completed) return `Action ${completed[1] === 'error' ? 'failed' : 'completed'}: ${(completed[2] ?? 'unknown').trim()}`;
+    if (failed) return `Action failed: ${(failed[1] ?? 'unknown').trim()}`;
+    if (event.level === 'error' || event.level === 'warn') {
+      return event.source === 'tool' ? event.message.replace(/ \| parameters:.*$/, '') : event.message;
+    }
+    return undefined;
+  }
+  if (invoked) return `Action invoked: ${invoked[1]}`;
+  if (completed) return `Action ${completed[1] === 'error' ? 'failed' : 'completed'}: ${(completed[2] ?? 'unknown').trim()} (${completed[3] ?? ''})`;
+  if (failed) return `Action failed: ${(failed[1] ?? 'unknown').trim()} (${failed[2] ?? ''})`;
+  if (event.level === 'info' && (event.source === 'auth' || event.source === 'http')) return undefined;
+  if (event.source === 'tool' && event.level === 'info') return undefined;
+  return event.message;
+}
 let tunnelRuntimeSnapshot: TunnelSnapshot | undefined;
 let tunnelCliState: { installed: boolean | null; executablePath: string | null; version: string | null; error: string | null; installGuideUrl: string | null } = {
   installed: null, executablePath: null, version: null, error: null, installGuideUrl: null,
@@ -106,7 +134,9 @@ let ngrokDisconnectTimer: NodeJS.Timeout | undefined;
 const runtimeLogger: RuntimeLogger = (event: RuntimeLogEvent): void => {
   const channel = outputChannel;
   if (!channel) return;
-  const line = `[${event.source.toUpperCase()}] ${event.message}`;
+  const message = runtimeLogMessage(event, currentLogLevel());
+  if (!message) return;
+  const line = `[${event.source.toUpperCase()}] ${message}`;
   if (event.level === 'error') channel.error(line);
   else if (event.level === 'warn') channel.warn(line);
   else channel.info(line);
@@ -135,6 +165,7 @@ function readSidebarSettings(): SidebarSettings {
     (process.env['DENIED_COMMANDS'] ?? DEFAULT_DENIED_COMMANDS.join(',')).split(',').map((value) => value.trim()).filter(Boolean),
   );
   return {
+    logLevel: settings.get<ExtensionLogLevel>('logLevel', 'normal'),
     port: settings.get<number>('port', Number(process.env['PORT'] ?? 3000)),
     publicUrl: settings.get<string>('publicUrl', process.env['PUBLIC_URL'] ?? '').trim(),
     readOnly: settings.get<boolean>('readOnly', process.env['READ_ONLY'] === 'true'),
@@ -150,7 +181,7 @@ function readSidebarSettings(): SidebarSettings {
 }
 
 function settingsSignature(settings: SidebarSettings, tunnelSettings: TunnelSettings, credentialRevisionOverride?: number): string {
-  const activeSettings = { ...settings, publicUrl: tunnelSettings.provider === 'external' ? settings.publicUrl : '' };
+  const activeSettings = { ...settings, logLevel: undefined, publicUrl: tunnelSettings.provider === 'external' ? settings.publicUrl : '' };
   const providerSettings = tunnelSettings.provider === 'ngrok'
     ? tunnelSettings.ngrok
     : tunnelSettings.provider === 'cloudflare' ? tunnelSettings.cloudflare : {};
@@ -723,7 +754,7 @@ async function saveSidebarSettings(next: SidebarSettings): Promise<void> {
   const configuration = vscode.workspace.getConfiguration('axon');
   const previous = readSidebarSettings();
   const settingKeys = [
-    'port', 'publicUrl', 'readOnly', 'enableExec', 'allowMutationsWithReadScope',
+    'logLevel', 'port', 'publicUrl', 'readOnly', 'enableExec', 'allowMutationsWithReadScope',
     'commandTimeoutMs', 'allowedCommands', 'deniedCommands',
   ] as const;
   const changedKeys = settingKeys.filter((key) => next[key] !== previous[key]);
@@ -740,6 +771,7 @@ async function saveSidebarSettings(next: SidebarSettings): Promise<void> {
   }
   const target = vscode.ConfigurationTarget.Global;
   const updates: Thenable<void>[] = [];
+  if (changedKeys.includes('logLevel')) updates.push(configuration.update('logLevel', next.logLevel, target));
   if (changedKeys.includes('port')) updates.push(configuration.update('port', next.port, target));
   if (changedKeys.includes('publicUrl')) updates.push(configuration.update('publicUrl', publicUrl, target));
   if (changedKeys.includes('readOnly')) updates.push(configuration.update('readOnly', next.readOnly, target));
