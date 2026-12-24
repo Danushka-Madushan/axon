@@ -68,6 +68,7 @@ function buildGitEnv(): NodeJS.ProcessEnv {
 export function redactGitOutput(text: string): string {
   return text
     .replace(/((?:https?|ssh|git):\/\/)([^@\s/]+)@/gi, '$1***@')
+    .replace(/([?&#](?:access[_-]?token|refresh[_-]?token|private[_-]?token|token|password|passwd|secret|api[_-]?key|apikey|client[_-]?secret|signature|sig|auth|credential)=)[^&#\s]*/gi, '$1[REDACTED]')
     .replace(/\b(gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{20,})\b/g, '[REDACTED]');
 }
 
