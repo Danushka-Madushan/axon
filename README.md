@@ -38,8 +38,11 @@ axon gives compatible AI clients controlled access to a selected development wor
 
 ## Highlights
 
-- **Workspace-aware MCP tools** - inspect files, search a project, access Git information and use available editor/language-service context.
-- **Controlled changes** - supported file mutations and sensitive operations are gated by local approval and server-side policy.
+- **Workspace-aware MCP tools** - inspect files, search a project, access editor/language-service context, and run a full local Git engine (workflow, diffs/history, conflicts, stashes, tags, worktrees, submodules, bisect, and repo health).
+- **Project intelligence & verification** - map project structure, dependencies, symbols, callers, implementations, entry points, change impact, tooling detection, and structured build/test/lint/format/typecheck/coverage runners.
+- **Dependency & security checks** - inspect direct dependencies and license flags, run package-manager tree/outdated/audit/add/remove/update actions, and scan for static security issues and hardcoded secrets (with redacted outputs).
+- **Workspace lifecycle workflows** - review changes, prepare commit/PR summaries, verify changes, debug failures, manage recoverable checkpoints, sync branches, and check local release readiness.
+- **Controlled changes** - supported file mutations, Git writes, and sensitive operations are gated by local approval and server-side policy.
 - **Optional command and process tools** - explicitly enabled and subject to execution policy, client scopes and local approval.
 - **OAuth 2.0 with PKCE** - remote MCP clients authenticate using the server's OAuth flow and bearer access tokens.
 - **VS Code Control Center** - manage the server, connections, approvals and settings from the editor.
@@ -157,6 +160,19 @@ axon distinguishes a configured provider from a tunnel that is actually connecte
 For a fixed Cloudflare hostname or a dashboard-managed named tunnel, configure that tunnel externally and use Manual mode. axon's Cloudflare integration manages Quick Tunnels; it does not create named tunnels, DNS records or Cloudflare account resources.
 
 See the [Connections guide](./vscode-extension/README.md#connections) for provider-specific setup and lifecycle details.
+
+## MCP tools
+
+axon registers a scope-filtered catalog of local workspace tools:
+
+| Group | Gating | Highlights |
+|---|---|---|
+| **Workspace & Git inspection** | Read-only (always on) | File listing/read/search/glob, `git_status`, `git_branch`, `git_diff*`, `git_log*`, `git_file_history`, `git_blame`, `git_commit_details`, `git_range_diff`, `git_show*`, `git_remote_*`, `git_stash_list`, `git_tag_list`, `git_worktree_list`, `git_submodule_status`, `git_conflict_status`, `git_conflict_read`, `git_clean_preview`, `git_repo_check`, `git_repo_summary` |
+| **Project intelligence & security** | Read-only (always on) | `project_map`, `project_dependency_graph`, `project_symbol_search`, `project_find_callers`, `project_find_implementations`, `project_entry_points`, `project_config_summary`, `project_change_impact`, `project_detect_tooling`, `project_list_scripts`, `project_analyze_failure`, `dependency_list`, `dependency_license_report`, `security_scan`, `security_secret_scan` (redacted previews), `workspace_review_changes`, `workspace_prepare_commit`, `workspace_debug_failure`, `workspace_prepare_pr`, `workspace_checkpoint_list`, `workspace_checkpoint_compare`, `workspace_release_check` |
+| **File, Git & lifecycle mutations** | `READ_ONLY=false` + local approval | File mutations, `git_stage`, `git_unstage`, `git_commit`, `git_branch_*`, `git_fetch`, `git_pull`, `git_push`, `git_merge*`, `git_rebase*`, `git_cherry_pick*`, `git_stash_*`, `git_tag_*`, `git_worktree_*`, `git_submodule_update`, `git_bisect_*`, `git_conflict_resolve`, `git_conflict_mark_resolved`, `git_restore_file`, `git_revert_commit`, `git_reset`, `git_clean` (preview-hash bound), `workspace_create_feature_branch`, `workspace_sync_branch`, `workspace_checkpoint_create`, `workspace_checkpoint_restore` |
+| **Execution, runners & dependencies** | `ENABLE_EXEC=true` & `READ_ONLY=false` + local approval | Command/process tools, `project_build`, `project_test`, `project_test_file`, `project_lint`, `project_format_check`, `project_format`, `project_typecheck`, `project_coverage`, `project_build_report`, `workspace_verify_changes`, `dependency_tree`, `dependency_outdated`, `dependency_audit`, `dependency_add`, `dependency_remove`, `dependency_update` |
+
+All Git and command operations use argument arrays with `shell: false`, workspace boundary validation, credential redaction, bounded output, and parameter-bound local owner approval where mutations occur. GitHub-hosted lifecycle actions (issues, PRs, releases, workflows) are intentionally out of scope.
 
 ## Security model
 
