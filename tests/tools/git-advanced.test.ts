@@ -12,6 +12,7 @@ import {
   createGitWorktree,
   deleteGitTag,
   getGitRepoSummary,
+  getGitSubmoduleStatus,
   listGitTags,
   listGitWorktrees,
 } from '../../src/tools/git-advanced.js';
@@ -81,6 +82,24 @@ describe('Phase 4 advanced Git and workspace lifecycle', () => {
     assert.equal(summary.recentCommits.length, 1);
   });
 
+  it('preserves submodule paths containing spaces', async () => {
+    const source = join(root, 'submodule-source');
+    await mkdir(source);
+    execFileSync('git', ['-C', source, 'init', '--quiet', '-b', 'main']);
+    execFileSync('git', ['-C', source, 'config', 'user.name', 'axon Test']);
+    execFileSync('git', ['-C', source, 'config', 'user.email', 'axon-test@example.invalid']);
+    await writeFile(join(source, 'module.txt'), 'submodule content\n', 'utf8');
+    execFileSync('git', ['-C', source, 'add', '--all']);
+    execFileSync('git', ['-C', source, 'commit', '--quiet', '-m', 'submodule initial']);
+    git('-c', 'protocol.file.allow=always', 'submodule', 'add', source, 'modules/with spaces');
+    git('add', '.gitmodules', 'modules/with spaces');
+    git('commit', '--quiet', '-m', 'add submodule');
+
+    const status = await getGitSubmoduleStatus(workspace);
+    assert.equal(status.submodules.length, 1);
+    assert.equal(status.submodules[0]?.path, 'modules/with spaces');
+  });
+
   it('creates feature branches, prepares local PR summaries, and runs release checks', async () => {
     await createWorkspaceFeatureBranch(approvedCtx, { name: 'feat/demo' });
     await writeFile(join(root, 'app.txt'), 'v2\n', 'utf8');
@@ -91,11 +110,14 @@ describe('Phase 4 advanced Git and workspace lifecycle', () => {
     assert.equal(pr.head, 'feat/demo');
     assert.equal(pr.commitCount, 1);
     assert.equal(pr.suggestedTitle, 'add v2');
+    await assert.rejects(prepareWorkspacePr(workspace, { base: 'missing-base' }));
 
     const release = await checkWorkspaceRelease(workspace);
-    assert.equal(release.ready, true);
+    assert.equal(release.ready, false);
     assert.equal(release.version, '1.2.3');
     assert.equal(release.hasChangelog, true);
+    assert.equal(release.checks.find((check) => check.name === 'tests-verified')?.passed, false);
+    assert.equal(release.checks.find((check) => check.name === 'build-verified')?.passed, false);
   });
 
   it('creates, lists, compares, and restores checkpoints', async () => {
