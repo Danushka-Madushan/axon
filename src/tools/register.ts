@@ -214,7 +214,7 @@ export function registerWorkspaceProcessTools(server: McpServer, manager: Proces
     'send_process_input',
     {
       title: 'Send input to a managed process',
-      description: 'Write bounded text to stdin of a running axon-managed process. Requires workspace:exec and fresh local owner approval for every input because interactive programs may interpret it as commands.',
+      description: 'Write bounded text to stdin of a running axon-managed process. Requires command execution to be enabled in Axon and fresh local owner approval for every input because interactive programs may interpret it as commands.',
       inputSchema: sendProcessInputSchema,
       outputSchema: processSummarySchema,
       annotations: {
@@ -239,7 +239,7 @@ export function registerWorkspaceProcessTools(server: McpServer, manager: Proces
     'stop_process',
     {
       title: 'Stop a managed process',
-      description: 'Terminate a process started by axon, including its process tree. Requires workspace:exec and local owner approval. Does not affect processes started by other applications.',
+      description: 'Terminate a process started by axon, including its process tree. Requires command execution to be enabled in Axon and local owner approval. Does not affect processes started by other applications.',
       inputSchema: stopProcessInputSchema,
       outputSchema: processSummarySchema,
       annotations: {
@@ -289,7 +289,7 @@ export function registerWorkspaceProcessTools(server: McpServer, manager: Proces
     'read_terminal',
     {
       title: 'Read recent managed process terminal output',
-      description: 'Read recent stdout and stderr from processes started by axon only. It never scrapes arbitrary VS Code terminals or unrelated operating-system processes. Requires ENABLE_EXEC=true and workspace:exec.',
+      description: 'Read recent stdout and stderr from processes started by axon only. It never scrapes arbitrary VS Code terminals or unrelated operating-system processes. Requires command execution to be enabled in Axon.',
       inputSchema: readTerminalInputSchema,
       outputSchema: readTerminalOutputSchema,
       annotations: {
@@ -370,7 +370,7 @@ export function registerWorkspaceProcessTools(server: McpServer, manager: Proces
     'http_request',
     {
       title: 'Send an approved request to a managed local server',
-      description: 'Send a bounded HTTP request to a loopback port detected from a axon-managed process. axon itself and untracked ports are blocked; redirects are never followed. Requires workspace:exec and local owner approval.',
+      description: 'Send a bounded HTTP request to a loopback port detected from an axon-managed process. axon itself and untracked ports are blocked; redirects are never followed. Requires command execution to be enabled in Axon and local owner approval.',
       inputSchema: httpRequestInputSchema,
       outputSchema: httpRequestOutputSchema,
       annotations: {
