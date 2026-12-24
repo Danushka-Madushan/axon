@@ -99,3 +99,32 @@ export {
   switchGitBranch,
   unstageGitPaths,
 } from './tools/git-mutate.js';
+export {
+  detectProjectTooling,
+  estimateProjectChangeImpact,
+  findProjectCallers,
+  findProjectImplementations,
+  getProjectConfigSummary,
+  getProjectDependencyGraph,
+  getProjectEntryPoints,
+  getProjectMap,
+  listProjectScripts,
+  searchProjectSymbols,
+} from './tools/project-intel.js';
+export {
+  analyzeProjectFailure,
+  runProjectBuild,
+  runProjectBuildReport,
+  runProjectCoverage,
+  runProjectFormat,
+  runProjectFormatCheck,
+  runProjectLint,
+  runProjectTest,
+  runProjectTestFile,
+  runProjectTypecheck,
+  verifyWorkspaceChanges,
+} from './tools/project-runner.js';
+export {
+  prepareWorkspaceCommit,
+  reviewWorkspaceChanges,
+} from './tools/workspace-workflows.js';
