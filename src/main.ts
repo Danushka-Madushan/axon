@@ -29,7 +29,7 @@ async function main(): Promise<void> {
   process.stderr.write(`[axon] MCP endpoint: http://127.0.0.1:${parsed.config.port}/mcp\n`);
   process.stderr.write(`[axon] Public resource: ${http.resourceUrl.toString()}\n`);
   process.stderr.write(`[axon] Local owner approvals: http://127.0.0.1:${parsed.config.port}/__local/approvals (loopback only)\n`);
-  process.stderr.write(`[axon] Read-only: ${parsed.config.readOnly ? 'yes' : 'no'}; command execution: ${parsed.config.enableExec && !parsed.config.readOnly ? 'enabled by policy (still requires workspace:exec scope and local approval)' : 'disabled'}\n`);
+  process.stderr.write(`[axon] Read-only: ${parsed.config.readOnly ? 'yes' : 'no'}; command execution: ${parsed.config.enableExec && !parsed.config.readOnly ? 'enabled by policy (managed actions still require local approval)' : 'disabled'}\n`);
   process.stderr.write('[axon] Do not publish the tunnel URL until OAuth approval and token exchange have been tested with your intended client.\n');
 
   const shutdown = async (signal: string): Promise<void> => {
