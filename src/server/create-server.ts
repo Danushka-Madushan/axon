@@ -9,6 +9,7 @@ import { registerWorkspaceMutationTools, registerWorkspaceReadTools } from '../t
 import { registerGitMutationTools, registerGitReadTools } from '../tools/register-git.js';
 import { registerProjectReadTools, registerProjectRunnerTools } from '../tools/register-project.js';
 import { registerDependencyExecTools, registerSecurityReadTools } from '../tools/register-security.js';
+import { registerAdvancedMutationTools, registerAdvancedReadTools } from '../tools/register-advanced.js';
 import { registerProjectContextTools, registerWorkspaceCommandTools, registerWorkspaceProcessTools } from '../tools/register.js';
 import type { ProcessManager } from '../tools/processes.js';
 import type { ProjectContextStore } from '../core/project-context.js';
@@ -44,6 +45,7 @@ export function createWorkspaceMcpServer(workspace: Workspace, options: CreateSe
   registerGitReadTools(server, workspace);
   registerProjectReadTools(server, workspace);
   registerSecurityReadTools(server, workspace);
+  registerAdvancedReadTools(server, workspace);
   if (options.projectContextStore) {
     registerProjectContextTools(server, options.projectContextStore, !options.readOnly && options.allowMutations === true);
   }
@@ -58,6 +60,10 @@ export function createWorkspaceMcpServer(workspace: Workspace, options: CreateSe
       journal: new UndoJournal(workspace.root, options.stateDirectory),
     });
     registerGitMutationTools(server, {
+      workspace,
+      approval: mutationApproval,
+    });
+    registerAdvancedMutationTools(server, {
       workspace,
       approval: mutationApproval,
     });
