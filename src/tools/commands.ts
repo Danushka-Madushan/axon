@@ -83,7 +83,7 @@ function validateArgs(args: readonly string[]): void {
 }
 
 export function assertCommandPolicy(command: string, args: readonly string[], context: CommandContext): void {
-  if (!context.enabled) throw new Error('Command execution is disabled by workspace policy. Enable command execution in the Axon configuration to use this capability.');
+  if (!context.enabled) throw new Error('Command execution is disabled by workspace policy. Set ENABLE_EXEC=true in the Axon configuration to enable it.');
   if (context.denylist.includes(command) || !context.allowlist.includes(command)) {
     throw new Error(`The executable "${command}" is not permitted by the configured command allowlist/denylist.`);
   }
