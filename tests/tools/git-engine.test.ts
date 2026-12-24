@@ -39,6 +39,7 @@ import {
   createGitStash,
   deleteGitBranch,
   dropGitStash,
+  fetchGitRemote,
   markGitConflictResolved,
   mergeGitBranch,
   popGitStash,
@@ -102,6 +103,23 @@ describe('Phase 1 Git engine', () => {
       redactRemoteUrl('https://user:ghp_1234567890abcdefghij@github.com/org/repo.git'),
       'https://***@github.com/org/repo.git',
     );
+  });
+
+  it('rejects a fetch destination changed while approval is pending', async () => {
+    git('remote', 'add', 'origin', 'https://example.invalid/original.git');
+    const racingCtx = {
+      workspace,
+      approval: new ApprovalService({
+        readOnly: false,
+        provider: {
+          confirm: async () => {
+            git('remote', 'set-url', 'origin', 'https://example.invalid/replaced.git');
+            return true;
+          },
+        },
+      }),
+    };
+    await assert.rejects(fetchGitRemote(racingCtx, { remote: 'origin', prune: false }), /destination changed while awaiting approval/i);
   });
 
   it('stages, unstages, and commits approved changes while rejecting denials and sensitive paths', async () => {
