@@ -1,6 +1,6 @@
 {
   "name": "axon",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "axon is a local-first MCP server for securely exposing a selected development workspace to remote AI clients.",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
