@@ -103,6 +103,10 @@ describe('Phase 1 Git engine', () => {
       redactRemoteUrl('https://user:ghp_1234567890abcdefghij@github.com/org/repo.git'),
       'https://***@github.com/org/repo.git',
     );
+    assert.equal(
+      redactRemoteUrl('https://example.invalid/repo.git?access_token=private-value&ref=main#password=another-secret'),
+      'https://example.invalid/repo.git?access_token=[REDACTED]&ref=main#password=[REDACTED]',
+    );
   });
 
   it('rejects a fetch destination changed while approval is pending', async () => {
@@ -120,6 +124,23 @@ describe('Phase 1 Git engine', () => {
       }),
     };
     await assert.rejects(fetchGitRemote(racingCtx, { remote: 'origin', prune: false }), /destination changed while awaiting approval/i);
+  });
+
+  it('rejects a push destination changed while approval is pending', async () => {
+    git('remote', 'add', 'origin', 'https://example.invalid/original.git');
+    const racingCtx = {
+      workspace,
+      approval: new ApprovalService({
+        readOnly: false,
+        provider: {
+          confirm: async () => {
+            git('remote', 'set-url', '--push', 'origin', 'https://example.invalid/replaced.git');
+            return true;
+          },
+        },
+      }),
+    };
+    await assert.rejects(pushGitRemote(racingCtx, { remote: 'origin', setUpstream: false }), /destination changed while awaiting approval/i);
   });
 
   it('stages, unstages, and commits approved changes while rejecting denials and sensitive paths', async () => {
