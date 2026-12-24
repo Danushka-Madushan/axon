@@ -15,6 +15,8 @@ import {
   getGitSubmoduleStatus,
   listGitTags,
   listGitWorktrees,
+  startGitBisect,
+  updateGitSubmodules,
 } from '../../src/tools/git-advanced.js';
 import {
   checkWorkspaceRelease,
@@ -82,6 +84,16 @@ describe('Phase 4 advanced Git and workspace lifecycle', () => {
     assert.equal(summary.recentCommits.length, 1);
   });
 
+  it('blocks repository-wide tag and bisect mutations from nested workspaces', async () => {
+    const nestedRoot = join(root, 'nested');
+    await mkdir(nestedRoot);
+    const nestedWorkspace = await createWorkspace(nestedRoot);
+    const nestedCtx = { workspace: nestedWorkspace, approval: approvedCtx.approval };
+
+    await assert.rejects(createGitTag(nestedCtx, { name: 'v1.2.4', target: 'HEAD' }), /entire repository/i);
+    await assert.rejects(startGitBisect(nestedCtx, { bad: 'HEAD', good: 'HEAD' }), /entire repository/i);
+  });
+
   it('preserves submodule paths containing spaces', async () => {
     const source = join(root, 'submodule-source');
     await mkdir(source);
@@ -98,6 +110,11 @@ describe('Phase 4 advanced Git and workspace lifecycle', () => {
     const status = await getGitSubmoduleStatus(workspace);
     assert.equal(status.submodules.length, 1);
     assert.equal(status.submodules[0]?.path, 'modules/with spaces');
+
+    git('config', '--local', 'submodule."modules/with spaces".update', '!false');
+    await rm(join(root, 'modules', 'with spaces'), { recursive: true, force: true });
+    const updated = await updateGitSubmodules(approvedCtx, { paths: ['modules/with spaces'], init: true });
+    assert.match(updated.summary, /Updated 1 submodule/);
   });
 
   it('creates feature branches, prepares local PR summaries, and runs release checks', async () => {
