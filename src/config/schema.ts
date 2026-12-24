@@ -12,7 +12,7 @@ const envBoolean = z
   .default('false')
   .transform((value) => value === 'true');
 
-const commandList = z.string().default('node,npm,python,python3,git,pytest').transform((value) =>
+const commandList = z.string().default('node,npm,pnpm,yarn,bun,python,python3,git,pytest').transform((value) =>
   [...new Set(value.split(',').map((item) => item.trim().toLowerCase()).filter(Boolean))],
 );
 
