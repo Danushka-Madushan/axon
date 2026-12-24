@@ -1,4 +1,5 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { lstat, open, readFile, realpath } from 'node:fs/promises';
 import { z } from 'zod';
 import { approvalFingerprint } from '../core/approval.js';
 import { resolveWorkspacePath } from '../core/workspace.js';
@@ -753,8 +754,28 @@ export async function resolveGitConflict(ctx: GitEngineContext, input: z.infer<t
     await runGit(repo.root, ['checkout', `--${input.mode}`, '--', target.repoPath]);
     await runGit(repo.root, ['add', '--', target.repoPath]);
   } else {
-    const resolved = await resolveWorkspacePath(ctx.workspace, target.localPath, { operation: 'write', mustExist: false });
-    await writeFile(resolved, input.content ?? '', 'utf8');
+    // Conflict files must already exist. Open the final component without
+    // following symlinks, then verify the opened inode before truncating it.
+    // This closes the validation-to-write symlink replacement window.
+    const resolved = await resolveWorkspacePath(ctx.workspace, target.localPath, { operation: 'write', mustExist: true });
+    const handle = await open(resolved, constants.O_WRONLY | (constants.O_NOFOLLOW ?? 0));
+    try {
+      const [openedInfo, pathInfo, canonicalPath] = await Promise.all([
+        handle.stat(),
+        lstat(resolved),
+        realpath(resolved),
+      ]);
+      if (!openedInfo.isFile() || pathInfo.isSymbolicLink() || !pathInfo.isFile()
+        || openedInfo.dev !== pathInfo.dev || openedInfo.ino !== pathInfo.ino
+        || openedInfo.nlink > 1 || canonicalPath !== resolved) {
+        throw new Error('The conflict file changed during validation. Nothing was written; review the path and try again.');
+      }
+      await handle.truncate(0);
+      await handle.writeFile(input.content ?? '', 'utf8');
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
     await runGit(repo.root, ['add', '--', target.repoPath]);
   }
   const branch = await getCurrentBranchName(repo);
