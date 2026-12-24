@@ -839,7 +839,7 @@ export class ProcessManager {
   }
 
   private assertEnabled(): void {
-    if (!this.context.enabled) throw new Error('Managed processes are disabled. Set ENABLE_EXEC=true and grant workspace:exec to the client.');
+    if (!this.context.enabled) throw new Error('Managed processes are disabled by workspace policy. Enable command execution in the Axon configuration to use this capability.');
   }
 
   private assertArguments(args: readonly string[]): void {
