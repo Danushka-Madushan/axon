@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -153,6 +153,39 @@ describe('approved command runner', () => {
       });
       assert.equal(output.timedOut, true);
       assert.notEqual(output.exitCode, 0);
+    } finally {
+      await rm(temporaryRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a working-directory replacement while command approval is pending', async () => {
+    const temporaryRoot = await mkdtemp(join(tmpdir(), 'axon-command-cwd-race-'));
+    try {
+      const workspaceRoot = join(temporaryRoot, 'workspace');
+      const workDir = join(workspaceRoot, 'work');
+      await mkdir(workDir, { recursive: true });
+      const workspace = await createWorkspace(workspaceRoot);
+      const context: CommandContext = {
+        workspace,
+        approval: new ApprovalService({
+          readOnly: false,
+          provider: {
+            confirm: async () => {
+              await rename(workDir, join(workspaceRoot, 'work-original'));
+              await mkdir(workDir);
+              return true;
+            },
+          },
+        }),
+        enabled: true,
+        allowlist: ['node'],
+        denylist: [],
+        maximumTimeoutMs: 5_000,
+      };
+      await assert.rejects(
+        runWorkspaceCommand(context, { command: 'node', args: ['--version'], cwd: 'work' }),
+        /working directory changed while awaiting approval/i,
+      );
     } finally {
       await rm(temporaryRoot, { recursive: true, force: true });
     }
