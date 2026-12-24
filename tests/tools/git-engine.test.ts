@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -280,6 +280,38 @@ describe('Phase 1 Git engine', () => {
 
     const finalStatus = await getGitConflictStatus(workspace);
     assert.equal(finalStatus.mergeInProgress, false);
+  });
+
+  it('rejects a conflict target replaced by a symlink while approval is pending', async (t) => {
+    const targetPath = join(repositoryRoot, 'src', 'app.ts');
+    const outsidePath = join(temporaryRoot, 'outside.txt');
+    const probePath = join(temporaryRoot, 'symlink-probe');
+    await writeFile(outsidePath, 'must remain unchanged', 'utf8');
+    try {
+      await symlink(outsidePath, probePath);
+      await unlink(probePath);
+    } catch {
+      t.skip('Symlink creation is unavailable on this platform/account.');
+      return;
+    }
+    const racingContext = {
+      workspace,
+      approval: new ApprovalService({
+        readOnly: false,
+        provider: {
+          confirm: async () => {
+            await unlink(targetPath);
+            await symlink(outsidePath, targetPath);
+            return true;
+          },
+        },
+      }),
+    };
+    await assert.rejects(
+      () => resolveGitConflict(racingContext, { path: 'src/app.ts', mode: 'content', content: 'attacker-controlled write' }),
+      /symbolic links are blocked|changed after approval/i,
+    );
+    assert.equal(await readFile(outsidePath, 'utf8'), 'must remain unchanged');
   });
 
   it('aborts an in-progress merge only after local approval', async () => {
