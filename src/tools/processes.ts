@@ -277,7 +277,27 @@ async function getListeningProcessOwners(ports: ReadonlySet<number>): Promise<Ma
   return owners;
 }
 
+let processParentMapCache: { expiresAt: number; parents: Map<number, number> } | undefined;
+let processParentMapPending: Promise<Map<number, number>> | undefined;
+
 async function getProcessParentMap(): Promise<Map<number, number>> {
+  if (processParentMapCache && processParentMapCache.expiresAt > Date.now()) {
+    return processParentMapCache.parents;
+  }
+  if (!processParentMapPending) processParentMapPending = collectProcessParentMap();
+  try {
+    const parents = await processParentMapPending;
+    // Process enumeration is relatively expensive on Windows. Share in-flight
+    // reads and briefly cache even an empty result so polling cannot spawn a
+    // new PowerShell process every few milliseconds. An empty map fails closed.
+    processParentMapCache = { parents, expiresAt: Date.now() + 1_500 };
+    return parents;
+  } finally {
+    processParentMapPending = undefined;
+  }
+}
+
+async function collectProcessParentMap(): Promise<Map<number, number>> {
   const parents = new Map<number, number>();
   try {
     if (process.platform === 'win32') {
@@ -287,10 +307,10 @@ async function getProcessParentMap(): Promise<Map<number, number>> {
         '-NoProfile',
         '-NonInteractive',
         '-Command',
-        'Get-CimInstance Win32_Process | ForEach-Object { "{0},{1}" -f $_.ProcessId,$_.ParentProcessId }',
+        'Get-CimInstance -ClassName Win32_Process -Property ProcessId,ParentProcessId | ForEach-Object { [Console]::Out.WriteLine(("{0},{1}" -f $_.ProcessId,$_.ParentProcessId)) }',
       ], {
         encoding: 'utf8',
-        timeout: 4_000,
+        timeout: 20_000,
         maxBuffer: 2 * 1024 * 1024,
         windowsHide: true,
         env: { ...scrubEnvironment(), PSModulePath: process.env['PSModulePath'] ?? '' },

@@ -6,6 +6,7 @@ import { ApprovalService } from '../core/approval.js';
 import { UndoJournal } from '../core/journal.js';
 import type { Workspace } from '../core/workspace.js';
 import { registerWorkspaceMutationTools, registerWorkspaceReadTools } from '../tools/register.js';
+import { registerGitMutationTools, registerGitReadTools } from '../tools/register-git.js';
 import { registerProjectContextTools, registerWorkspaceCommandTools, registerWorkspaceProcessTools } from '../tools/register.js';
 import type { ProcessManager } from '../tools/processes.js';
 import type { ProjectContextStore } from '../core/project-context.js';
@@ -38,17 +39,23 @@ export function createWorkspaceMcpServer(workspace: Workspace, options: CreateSe
   );
   if (options.auditLog) attachToolAudit(server, options.auditLog, options.runtimeLogger);
   registerWorkspaceReadTools(server, workspace);
+  registerGitReadTools(server, workspace);
   if (options.projectContextStore) {
     registerProjectContextTools(server, options.projectContextStore, !options.readOnly && options.allowMutations === true);
   }
   if (!options.readOnly && options.allowMutations === true) {
+    const mutationApproval = new ApprovalService({
+      readOnly: false,
+      ...(options.approvalProvider ? { provider: options.approvalProvider } : {}),
+    });
     registerWorkspaceMutationTools(server, {
       workspace,
-      approval: new ApprovalService({
-        readOnly: false,
-        ...(options.approvalProvider ? { provider: options.approvalProvider } : {}),
-      }),
+      approval: mutationApproval,
       journal: new UndoJournal(workspace.root, options.stateDirectory),
+    });
+    registerGitMutationTools(server, {
+      workspace,
+      approval: mutationApproval,
     });
   }
   if (options.allowExec) {

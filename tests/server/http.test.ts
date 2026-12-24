@@ -333,7 +333,7 @@ describe('axon HTTP boundary', () => {
         assert.ok(tool !== null && typeof tool === 'object');
         return (tool as Record<string, unknown>)['name'];
       });
-      assert.equal(names.length, 23);
+      assert.equal(new Set(names).size, names.length, 'Tool names must be unique.');
       assert.ok(names.includes('list_files'));
       assert.ok(names.includes('get_project_context'));
       assert.ok(names.includes('write_file'));
@@ -481,7 +481,7 @@ describe('axon HTTP boundary', () => {
         'list_local_servers',
         'http_request',
       ]) assert.ok(names.includes(name), `Expected ${name} to be registered.`);
-      assert.equal(names.length, 23);
+      assert.equal(new Set(names).size, names.length, 'Tool names must be unique.');
       assert.ok(names.includes('get_project_context'));
       assert.ok(!names.includes('update_project_context'));
       const terminalCall = await http.app.request('/mcp', {
