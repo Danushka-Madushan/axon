@@ -258,7 +258,9 @@ describe('managed workspace processes', () => {
       await writeFile(join(root, 'package.json'), JSON.stringify({ scripts: { start: 'node server.cjs' } }), 'utf8');
 
       const started = await manager.start({ command: 'npm', args: ['run', 'start'], cwd: '.' });
-      await waitFor(async () => (await manager.listLocalServers()).servers.length === 1, 15_000);
+      // Windows may need several seconds for the first CIM process-table query
+      // to initialize. Keep the test bounded while allowing that cold-start cost.
+      await waitFor(async () => (await manager.listLocalServers()).servers.length === 1, 30_000);
       const servers = await manager.listLocalServers();
       assert.equal(servers.servers.length, 1);
       assert.equal(servers.servers[0]?.processId, started.processId);

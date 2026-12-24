@@ -123,7 +123,9 @@ export async function resolveExecutable(command: string): Promise<Executable> {
     const candidates = [
       process.env['npm_execpath'],
       join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js'),
-    ].filter((value): value is string => value !== undefined && value.length > 0);
+      // Bun, pnpm and Yarn also set npm_execpath, to their own entry points.
+      // Running those with Node would fail or use the wrong package manager.
+    ].filter((value): value is string => value !== undefined && /(^|[\\/])npm-cli\.js$/i.test(value));
     for (const candidate of candidates) {
       try {
         await access(candidate, constants.R_OK);
