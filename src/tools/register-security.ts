@@ -61,13 +61,7 @@ function formatDepResult(res: { action: string; ok: boolean; exitCode: number | 
 }
 
 export function registerSecurityReadTools(server: McpServer, workspace: Workspace): void {
-  const ro = (title: string) => ({
-    title,
-    readOnlyHint: true,
-    destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: false,
-  });
+
 
   server.registerTool(
     'dependency_list',
@@ -76,7 +70,13 @@ export function registerSecurityReadTools(server: McpServer, workspace: Workspac
       description: 'List direct dependencies, devDependencies, peerDependencies, and optionalDependencies from package.json.',
       inputSchema: undefined,
       outputSchema: dependencyListOutputSchema,
-      annotations: ro('List direct dependencies'),
+      annotations: {
+        title: 'List direct dependencies',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async () => {
       try {
@@ -96,7 +96,13 @@ export function registerSecurityReadTools(server: McpServer, workspace: Workspac
       description: 'Inspect licenses for direct dependencies from local node_modules metadata and flag unknown or restricted/copyleft licenses.',
       inputSchema: undefined,
       outputSchema: dependencyLicenseReportOutputSchema,
-      annotations: ro('Report dependency licenses'),
+      annotations: {
+        title: 'Report dependency licenses',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async () => {
       try {
@@ -116,7 +122,13 @@ export function registerSecurityReadTools(server: McpServer, workspace: Workspac
       description: 'Scan eligible workspace source files for common static security issues (eval, shell exec, raw HTML sinks, disabled TLS verification, weak hashes, URL credentials).',
       inputSchema: securityScanInputSchema,
       outputSchema: securityScanOutputSchema,
-      annotations: ro('Run static security scan'),
+      annotations: {
+        title: 'Run static security scan',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -136,7 +148,13 @@ export function registerSecurityReadTools(server: McpServer, workspace: Workspac
       description: 'Scan eligible workspace files for likely hardcoded secrets/tokens. Findings are always redacted and never expose complete secret values.',
       inputSchema: securitySecretScanInputSchema,
       outputSchema: securityScanOutputSchema,
-      annotations: ro('Scan workspace for secrets'),
+      annotations: {
+        title: 'Scan workspace for secrets',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -156,7 +174,13 @@ export function registerSecurityReadTools(server: McpServer, workspace: Workspac
       description: 'Correlate a failed command output with likely causes, source locations, current Git dirty files, and recent commits.',
       inputSchema: projectAnalyzeFailureInputSchema,
       outputSchema: workspaceDebugFailureOutputSchema,
-      annotations: ro('Debug a failed command or build'),
+      annotations: {
+        title: 'Debug a failed command or build',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -170,13 +194,7 @@ export function registerSecurityReadTools(server: McpServer, workspace: Workspac
 }
 
 export function registerDependencyExecTools(server: McpServer, context: CommandContext): void {
-  const execMeta = (title: string, destructive = false, openWorld = true) => ({
-    title,
-    readOnlyHint: false,
-    destructiveHint: destructive,
-    idempotentHint: false,
-    openWorldHint: openWorld,
-  });
+
 
   server.registerTool(
     'dependency_tree',
@@ -185,7 +203,13 @@ export function registerDependencyExecTools(server: McpServer, context: CommandC
       description: 'Run the project package manager to inspect the resolved dependency tree up to a bounded depth. Requires ENABLE_EXEC=true and local owner approval.',
       inputSchema: dependencyTreeInputSchema,
       outputSchema: dependencyCommandOutputSchema,
-      annotations: execMeta('Inspect resolved dependency tree', false, false),
+      annotations: {
+        title: 'Inspect resolved dependency tree',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -204,7 +228,13 @@ export function registerDependencyExecTools(server: McpServer, context: CommandC
       description: 'Check for outdated packages using the detected package manager. Requires ENABLE_EXEC=true and local owner approval.',
       inputSchema: cwdTimeoutSchema,
       outputSchema: dependencyCommandOutputSchema,
-      annotations: execMeta('Check outdated dependencies', false, true),
+      annotations: {
+        title: 'Check outdated dependencies',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     async (input) => {
       try {
@@ -223,7 +253,13 @@ export function registerDependencyExecTools(server: McpServer, context: CommandC
       description: 'Run the detected package manager vulnerability audit and return bounded output. Requires ENABLE_EXEC=true and local owner approval.',
       inputSchema: cwdTimeoutSchema,
       outputSchema: dependencyCommandOutputSchema,
-      annotations: execMeta('Run dependency vulnerability audit', false, true),
+      annotations: {
+        title: 'Run dependency vulnerability audit',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     async (input) => {
       try {
@@ -242,7 +278,13 @@ export function registerDependencyExecTools(server: McpServer, context: CommandC
       description: 'Add explicit package(s) with validated names/versions and --ignore-scripts enabled by default. Requires ENABLE_EXEC=true and local owner approval.',
       inputSchema: dependencyAddInputSchema,
       outputSchema: dependencyCommandOutputSchema,
-      annotations: execMeta('Add project dependencies', true, true),
+      annotations: {
+        title: 'Add project dependencies',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     async (input) => {
       try {
@@ -261,7 +303,13 @@ export function registerDependencyExecTools(server: McpServer, context: CommandC
       description: 'Remove explicit package(s) and update manifest/lockfile. Requires ENABLE_EXEC=true and local owner approval.',
       inputSchema: dependencyRemoveInputSchema,
       outputSchema: dependencyCommandOutputSchema,
-      annotations: execMeta('Remove project dependencies', true, false),
+      annotations: {
+        title: 'Remove project dependencies',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -280,7 +328,13 @@ export function registerDependencyExecTools(server: McpServer, context: CommandC
       description: 'Update selected dependencies (or all compatible updates) with --ignore-scripts enabled by default. Requires ENABLE_EXEC=true and local owner approval.',
       inputSchema: dependencyUpdateInputSchema,
       outputSchema: dependencyCommandOutputSchema,
-      annotations: execMeta('Update project dependencies', true, true),
+      annotations: {
+        title: 'Update project dependencies',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     async (input) => {
       try {
