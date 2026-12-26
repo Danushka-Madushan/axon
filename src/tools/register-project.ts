@@ -90,13 +90,7 @@ function formatBuildReport(report: {
 }
 
 export function registerProjectReadTools(server: McpServer, workspace: Workspace): void {
-  const ro = (title: string) => ({
-    title,
-    readOnlyHint: true,
-    destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: false,
-  });
+
 
   server.registerTool(
     'project_map',
@@ -105,7 +99,13 @@ export function registerProjectReadTools(server: McpServer, workspace: Workspace
       description: 'Build a bounded high-level map of directories, file counts, and key configuration/manifest files.',
       inputSchema: projectMapInputSchema,
       outputSchema: projectMapOutputSchema,
-      annotations: ro('Map project structure'),
+      annotations: {
+        title: 'Map project structure',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -125,7 +125,13 @@ export function registerProjectReadTools(server: McpServer, workspace: Workspace
       description: 'Extract internal relative imports and external package names using bounded static analysis (heuristic).',
       inputSchema: projectDependencyGraphInputSchema,
       outputSchema: projectDependencyGraphOutputSchema,
-      annotations: ro('Analyze project dependency graph'),
+      annotations: {
+        title: 'Analyze project dependency graph',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -144,7 +150,13 @@ export function registerProjectReadTools(server: McpServer, workspace: Workspace
       description: 'Search functions, classes, interfaces, types, and constants across workspace source files using bounded static analysis (heuristic).',
       inputSchema: projectSymbolSearchInputSchema,
       outputSchema: projectSymbolSearchOutputSchema,
-      annotations: ro('Search project symbols'),
+      annotations: {
+        title: 'Search project symbols',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -164,7 +176,13 @@ export function registerProjectReadTools(server: McpServer, workspace: Workspace
       description: 'Find likely call sites for a function or method using bounded static analysis (heuristic; prefer LSP references when available).',
       inputSchema: projectFindCallersInputSchema,
       outputSchema: projectReferencesOutputSchema,
-      annotations: ro('Find symbol callers'),
+      annotations: {
+        title: 'Find symbol callers',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -184,7 +202,13 @@ export function registerProjectReadTools(server: McpServer, workspace: Workspace
       description: 'Find classes/types implementing or extending a symbol using bounded static analysis (heuristic).',
       inputSchema: projectFindImplementationsInputSchema,
       outputSchema: projectReferencesOutputSchema,
-      annotations: ro('Find symbol implementations'),
+      annotations: {
+        title: 'Find symbol implementations',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -204,7 +228,13 @@ export function registerProjectReadTools(server: McpServer, workspace: Workspace
       description: 'Identify application, library, CLI, and test entry points from package manifests and repository conventions.',
       inputSchema: undefined,
       outputSchema: projectEntryPointsOutputSchema,
-      annotations: ro('Detect project entry points'),
+      annotations: {
+        title: 'Detect project entry points',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async () => {
       try {
@@ -224,7 +254,13 @@ export function registerProjectReadTools(server: McpServer, workspace: Workspace
       description: 'Summarize package.json, tsconfig, linter configs, and scripts with secret patterns redacted.',
       inputSchema: undefined,
       outputSchema: projectConfigSummaryOutputSchema,
-      annotations: ro('Summarize project configuration'),
+      annotations: {
+        title: 'Summarize project configuration',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async () => {
       try {
@@ -244,7 +280,13 @@ export function registerProjectReadTools(server: McpServer, workspace: Workspace
       description: 'Estimate direct dependents, related test files, and suggested verification checks for changed paths (or current git_status).',
       inputSchema: projectChangeImpactInputSchema,
       outputSchema: projectChangeImpactOutputSchema,
-      annotations: ro('Estimate change impact'),
+      annotations: {
+        title: 'Estimate change impact',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -266,7 +308,13 @@ export function registerProjectReadTools(server: McpServer, workspace: Workspace
       description: 'Detect languages, package manager, frameworks, build tools, test runners, linters, formatters, and type checkers.',
       inputSchema: undefined,
       outputSchema: projectDetectToolingOutputSchema,
-      annotations: ro('Detect project tooling'),
+      annotations: {
+        title: 'Detect project tooling',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async () => {
       try {
@@ -288,7 +336,13 @@ export function registerProjectReadTools(server: McpServer, workspace: Workspace
       description: 'List package.json scripts categorized by purpose (build, test, lint, format, typecheck, coverage, run).',
       inputSchema: undefined,
       outputSchema: projectListScriptsOutputSchema,
-      annotations: ro('List project scripts'),
+      annotations: {
+        title: 'List project scripts',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async () => {
       try {
@@ -308,7 +362,13 @@ export function registerProjectReadTools(server: McpServer, workspace: Workspace
       description: 'Analyze stdout, stderr, and exit code from a failed command to identify likely causes and source locations.',
       inputSchema: projectAnalyzeFailureInputSchema,
       outputSchema: projectAnalyzeFailureOutputSchema,
-      annotations: ro('Analyze build or test failure'),
+      annotations: {
+        title: 'Analyze build or test failure',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -327,7 +387,13 @@ export function registerProjectReadTools(server: McpServer, workspace: Workspace
       description: 'Inspect staged and unstaged changes for conflict markers, redacted secret patterns, debug logs, TODOs, and missing tests.',
       inputSchema: undefined,
       outputSchema: workspaceReviewChangesOutputSchema,
-      annotations: ro('Review workspace changes'),
+      annotations: {
+        title: 'Review workspace changes',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async () => {
       try {
@@ -349,7 +415,13 @@ export function registerProjectReadTools(server: McpServer, workspace: Workspace
       description: 'Inspect current changes and recommend a focused staging set, checks, and commit message. Does NOT stage or commit.',
       inputSchema: undefined,
       outputSchema: workspacePrepareCommitOutputSchema,
-      annotations: ro('Prepare commit summary'),
+      annotations: {
+        title: 'Prepare commit summary',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async () => {
       try {
@@ -366,13 +438,7 @@ export function registerProjectReadTools(server: McpServer, workspace: Workspace
 }
 
 export function registerProjectRunnerTools(server: McpServer, context: CommandContext): void {
-  const execMeta = (title: string, destructive = false) => ({
-    title,
-    readOnlyHint: false,
-    destructiveHint: destructive,
-    idempotentHint: false,
-    openWorldHint: true,
-  });
+
 
   server.registerTool(
     'project_build',
@@ -381,7 +447,13 @@ export function registerProjectRunnerTools(server: McpServer, context: CommandCo
       description: 'Run the detected build script using approved project tooling. Requires ENABLE_EXEC=true and local owner approval.',
       inputSchema: projectScriptRunInputSchema,
       outputSchema: projectBuildReportOutputSchema,
-      annotations: execMeta('Run project build'),
+      annotations: {
+        title: 'Run project build',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     async (input) => {
       try {
@@ -400,7 +472,13 @@ export function registerProjectRunnerTools(server: McpServer, context: CommandCo
       description: 'Run the detected test script using approved project tooling. Requires ENABLE_EXEC=true and local owner approval.',
       inputSchema: projectScriptRunInputSchema,
       outputSchema: projectBuildReportOutputSchema,
-      annotations: execMeta('Run project tests'),
+      annotations: {
+        title: 'Run project tests',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     async (input) => {
       try {
@@ -419,7 +497,13 @@ export function registerProjectRunnerTools(server: McpServer, context: CommandCo
       description: 'Run tests for a specified file using detected project tooling (vitest, jest, tsx --test, or node --test). Requires ENABLE_EXEC=true and local owner approval.',
       inputSchema: projectTestFileInputSchema,
       outputSchema: projectBuildReportOutputSchema,
-      annotations: execMeta('Run a single test file'),
+      annotations: {
+        title: 'Run a single test file',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     async (input) => {
       try {
@@ -438,7 +522,13 @@ export function registerProjectRunnerTools(server: McpServer, context: CommandCo
       description: 'Run the detected lint script for the project or selected paths. Requires ENABLE_EXEC=true and local owner approval.',
       inputSchema: projectLintInputSchema,
       outputSchema: projectBuildReportOutputSchema,
-      annotations: execMeta('Run project linter'),
+      annotations: {
+        title: 'Run project linter',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     async (input) => {
       try {
@@ -457,7 +547,13 @@ export function registerProjectRunnerTools(server: McpServer, context: CommandCo
       description: 'Run the detected format-check script without modifying files. Requires ENABLE_EXEC=true and local owner approval.',
       inputSchema: projectFormatInputSchema,
       outputSchema: projectBuildReportOutputSchema,
-      annotations: execMeta('Check project formatting'),
+      annotations: {
+        title: 'Check project formatting',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     async (input) => {
       try {
@@ -476,7 +572,13 @@ export function registerProjectRunnerTools(server: McpServer, context: CommandCo
       description: 'Run the detected format script to modify files in place. Requires ENABLE_EXEC=true and local owner approval.',
       inputSchema: projectFormatInputSchema,
       outputSchema: projectBuildReportOutputSchema,
-      annotations: execMeta('Format project files', true),
+      annotations: {
+        title: 'Format project files',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     async (input) => {
       try {
@@ -495,7 +597,13 @@ export function registerProjectRunnerTools(server: McpServer, context: CommandCo
       description: 'Run the detected typecheck script (e.g. tsc --noEmit). Requires ENABLE_EXEC=true and local owner approval.',
       inputSchema: projectScriptRunInputSchema,
       outputSchema: projectBuildReportOutputSchema,
-      annotations: execMeta('Run project type checker'),
+      annotations: {
+        title: 'Run project type checker',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     async (input) => {
       try {
@@ -514,7 +622,13 @@ export function registerProjectRunnerTools(server: McpServer, context: CommandCo
       description: 'Run the detected coverage script. Requires ENABLE_EXEC=true and local owner approval.',
       inputSchema: projectScriptRunInputSchema,
       outputSchema: projectBuildReportOutputSchema,
-      annotations: execMeta('Run project test coverage'),
+      annotations: {
+        title: 'Run project test coverage',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     async (input) => {
       try {
@@ -533,7 +647,13 @@ export function registerProjectRunnerTools(server: McpServer, context: CommandCo
       description: 'Run the project build script and return structured diagnostics, duration, and excerpted output. Requires ENABLE_EXEC=true and local owner approval.',
       inputSchema: projectScriptRunInputSchema,
       outputSchema: projectBuildReportOutputSchema,
-      annotations: execMeta('Run build and return structured report'),
+      annotations: {
+        title: 'Run build and return structured report',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     async (input) => {
       try {
@@ -552,7 +672,13 @@ export function registerProjectRunnerTools(server: McpServer, context: CommandCo
       description: 'Run a configurable sequence of verification checks (typecheck, lint, format_check, test, build) and summarize pass/fail/skipped results. Requires ENABLE_EXEC=true and local owner approval for each step.',
       inputSchema: workspaceVerifyChangesInputSchema,
       outputSchema: workspaceVerifyChangesOutputSchema,
-      annotations: execMeta('Verify workspace changes'),
+      annotations: {
+        title: 'Verify workspace changes',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     async (input) => {
       try {
