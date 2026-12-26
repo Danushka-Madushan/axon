@@ -12,6 +12,7 @@
   <a href="https://github.com/Danushka-Madushan/axon/actions/workflows/release-vsix.yml"><img src="https://github.com/Danushka-Madushan/axon/actions/workflows/release-vsix.yml/badge.svg" alt="VS Code extension release" /></a>
   <img src="https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white" alt="Node.js 20 or newer" />
   <img src="https://img.shields.io/badge/License-Personal%20%26%20Non--Commercial-blue" alt="Personal and non-commercial use license" />
+  <a href="https://m8ven.ai/mcp/danushka-madushan-axon-4puekf?s=readme"><img src="https://m8ven.ai/badge/mcp/danushka-madushan-axon-4puekf?v=08f499f2cc3dcdd6dd4c1a385bd87c65" alt="CI" /></a>
 </p>
 
 axon gives compatible AI clients controlled access to a selected development workspace through the [Model Context Protocol](https://modelcontextprotocol.io/). It runs as a standalone local server or inside Visual Studio Code, where the extension adds a Control Center, editor context, approval handling and managed tunnel options.
