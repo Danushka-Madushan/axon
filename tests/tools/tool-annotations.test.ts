@@ -20,7 +20,8 @@ const requiredHints = [
   'openWorldHint',
 ] as const;
 
-type ToolDescriptor = { name: string; path: string; line: number };
+type ToolHints = Record<(typeof requiredHints)[number], boolean>;
+type ToolDescriptor = { name: string; path: string; line: number; hints: ToolHints };
 
 function findMatchingBrace(source: string, openingIndex: number): number {
   let depth = 0;
@@ -99,16 +100,19 @@ function inspectToolRegistrations(relativePath: string): ToolDescriptor[] {
     }
 
     const annotations = annotationMatch[1] ?? '';
+    const hints = {} as ToolHints;
     for (const hint of requiredHints) {
       const pattern = new RegExp('\\b' + hint + '\\s*:\\s*(true|false)\\s*(?:,|$)', 'g');
       const matches = annotations.match(pattern) ?? [];
       if (matches.length !== 1) {
         throw new Error('Expected exactly one explicit boolean ' + hint + ' for ' + name + ' in ' + relativePath + '.');
       }
+      const value = new RegExp('\\b' + hint + '\\s*:\\s*(true|false)').exec(annotations)?.[1];
+      hints[hint] = value === 'true';
     }
 
     const line = source.slice(0, match.index).split('\n').length;
-    tools.push({ name, path: relativePath, line });
+    tools.push({ name, path: relativePath, line, hints });
     registrationPattern.lastIndex = configEnd + 1;
   }
 
@@ -125,4 +129,28 @@ test('all MCP tool registrations declare the four behavior hints as inline boole
   assert.equal(backendTools.length, 132, 'backend tool inventory changed; review annotation coverage');
   assert.equal(extensionTools.length, 6, 'VS Code editor tool inventory changed; review annotation coverage');
   assert.equal(new Set(names).size, names.length, 'Duplicate tool registrations: ' + duplicates.join(', '));
+
+  const workspaceScriptTools = [
+    'project_build',
+    'project_test',
+    'project_test_file',
+    'project_lint',
+    'project_format_check',
+    'project_format',
+    'project_typecheck',
+    'project_coverage',
+    'project_build_report',
+    'workspace_verify_changes',
+  ];
+  const backendByName = new Map(backendTools.map((tool) => [tool.name, tool] as const));
+  for (const name of workspaceScriptTools) {
+    const tool = backendByName.get(name);
+    assert.ok(tool, 'Missing project script tool registration: ' + name);
+    assert.deepEqual(tool.hints, {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: true,
+    }, name + ' runs workspace-defined scripts and must advertise their execution side effects.');
+  }
 });
