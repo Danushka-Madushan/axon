@@ -123,13 +123,7 @@ function formatAction(output: { summary: string; output: string; truncated: bool
 }
 
 export function registerGitReadTools(server: McpServer, workspace: Workspace): void {
-  const ro = (title: string) => ({
-    title,
-    readOnlyHint: true,
-    destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: false,
-  });
+
 
   server.registerTool(
     'git_remote_list',
@@ -138,7 +132,13 @@ export function registerGitReadTools(server: McpServer, workspace: Workspace): v
       description: 'List configured Git remotes and their fetch/push URLs with credential material redacted.',
       inputSchema: undefined,
       outputSchema: gitRemoteListOutputSchema,
-      annotations: ro('List Git remotes'),
+      annotations: {
+        title: 'List Git remotes',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async () => {
       try {
@@ -158,7 +158,13 @@ export function registerGitReadTools(server: McpServer, workspace: Workspace): v
       description: 'Inspect a remote configuration, redacted URLs, upstream tracking branch, ahead/behind counts, and remote-tracking branches.',
       inputSchema: gitRemoteInfoInputSchema,
       outputSchema: gitRemoteInfoOutputSchema,
-      annotations: ro('Inspect Git remote'),
+      annotations: {
+        title: 'Inspect Git remote',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -178,7 +184,13 @@ export function registerGitReadTools(server: McpServer, workspace: Workspace): v
       description: 'List available stash entries and their metadata.',
       inputSchema: undefined,
       outputSchema: gitStashListOutputSchema,
-      annotations: ro('List Git stashes'),
+      annotations: {
+        title: 'List Git stashes',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async () => {
       try {
@@ -198,7 +210,13 @@ export function registerGitReadTools(server: McpServer, workspace: Workspace): v
       description: 'Show bounded staged or unstaged changes for one workspace-relative file.',
       inputSchema: gitDiffFileInputSchema,
       outputSchema: gitScopedTextOutputSchema,
-      annotations: ro('Diff a single Git file'),
+      annotations: {
+        title: 'Diff a single Git file',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -217,7 +235,13 @@ export function registerGitReadTools(server: McpServer, workspace: Workspace): v
       description: 'Compare two revisions/branches or compare a base branch against the current working tree, excluding sensitive and out-of-workspace paths.',
       inputSchema: gitDiffBranchInputSchema,
       outputSchema: gitScopedTextOutputSchema,
-      annotations: ro('Diff Git branches'),
+      annotations: {
+        title: 'Diff Git branches',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -236,7 +260,13 @@ export function registerGitReadTools(server: McpServer, workspace: Workspace): v
       description: 'Compare a commit against its parent or another revision, excluding sensitive and out-of-workspace paths.',
       inputSchema: gitDiffCommitInputSchema,
       outputSchema: gitScopedTextOutputSchema,
-      annotations: ro('Diff a Git commit'),
+      annotations: {
+        title: 'Diff a Git commit',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -255,7 +285,13 @@ export function registerGitReadTools(server: McpServer, workspace: Workspace): v
       description: 'Show the staged patch, optionally scoped to explicit workspace-relative paths.',
       inputSchema: gitDiffStagedInputSchema,
       outputSchema: gitScopedTextOutputSchema,
-      annotations: ro('Get scoped staged Git diff'),
+      annotations: {
+        title: 'Get scoped staged Git diff',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -274,7 +310,13 @@ export function registerGitReadTools(server: McpServer, workspace: Workspace): v
       description: 'Search commit history by literal message query, author, date range, or workspace-relative path.',
       inputSchema: gitLogSearchInputSchema,
       outputSchema: gitCommitListOutputSchema,
-      annotations: ro('Search Git commit history'),
+      annotations: {
+        title: 'Search Git commit history',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -294,7 +336,13 @@ export function registerGitReadTools(server: McpServer, workspace: Workspace): v
       description: 'List commits that changed a specified workspace-relative file (following renames).',
       inputSchema: gitFileHistoryInputSchema,
       outputSchema: gitCommitListOutputSchema,
-      annotations: ro('Get Git file history'),
+      annotations: {
+        title: 'Get Git file history',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -314,7 +362,13 @@ export function registerGitReadTools(server: McpServer, workspace: Workspace): v
       description: 'Show line-level authorship and commit metadata for a workspace-relative file or line range.',
       inputSchema: gitBlameInputSchema,
       outputSchema: gitBlameOutputSchema,
-      annotations: ro('Blame a Git file'),
+      annotations: {
+        title: 'Blame a Git file',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -334,7 +388,13 @@ export function registerGitReadTools(server: McpServer, workspace: Workspace): v
       description: 'Return commit metadata, changed workspace-relative paths, and an optional bounded patch.',
       inputSchema: gitCommitDetailsInputSchema,
       outputSchema: gitCommitDetailsOutputSchema,
-      annotations: ro('Inspect Git commit details'),
+      annotations: {
+        title: 'Inspect Git commit details',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -355,7 +415,13 @@ export function registerGitReadTools(server: McpServer, workspace: Workspace): v
       description: 'Compare two commit ranges (A..B) to review rebased or amended series.',
       inputSchema: gitRangeDiffInputSchema,
       outputSchema: gitScopedTextOutputSchema,
-      annotations: ro('Compare Git commit ranges'),
+      annotations: {
+        title: 'Compare Git commit ranges',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -374,7 +440,13 @@ export function registerGitReadTools(server: McpServer, workspace: Workspace): v
       description: 'Read a workspace-relative file as it existed at a validated Git revision.',
       inputSchema: gitShowFileInputSchema,
       outputSchema: gitShowFileOutputSchema,
-      annotations: ro('Read file at Git revision'),
+      annotations: {
+        title: 'Read file at Git revision',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -393,7 +465,13 @@ export function registerGitReadTools(server: McpServer, workspace: Workspace): v
       description: 'Report in-progress operations (merge, rebase, cherry-pick, revert, bisect) and unmerged paths with their index stages.',
       inputSchema: undefined,
       outputSchema: gitConflictStatusOutputSchema,
-      annotations: ro('Inspect Git conflict status'),
+      annotations: {
+        title: 'Inspect Git conflict status',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async () => {
       try {
@@ -420,7 +498,13 @@ export function registerGitReadTools(server: McpServer, workspace: Workspace): v
       description: 'Read the base, ours, and theirs index versions for a conflicted workspace-relative file.',
       inputSchema: gitConflictReadInputSchema,
       outputSchema: gitConflictReadOutputSchema,
-      annotations: ro('Read Git conflict versions'),
+      annotations: {
+        title: 'Read Git conflict versions',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -439,7 +523,13 @@ export function registerGitReadTools(server: McpServer, workspace: Workspace): v
       description: 'List untracked files (and optionally directories) that git_clean would remove, returning a previewHash required for approval-bound deletion.',
       inputSchema: gitCleanPreviewInputSchema,
       outputSchema: gitCleanPreviewOutputSchema,
-      annotations: ro('Preview untracked files to clean'),
+      annotations: {
+        title: 'Preview untracked files to clean',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -454,13 +544,7 @@ export function registerGitReadTools(server: McpServer, workspace: Workspace): v
 }
 
 export function registerGitMutationTools(server: McpServer, ctx: GitEngineContext): void {
-  const mut = (title: string, destructive = true, openWorld = false) => ({
-    title,
-    readOnlyHint: false,
-    destructiveHint: destructive,
-    idempotentHint: false,
-    openWorldHint: openWorld,
-  });
+
 
   server.registerTool(
     'git_stage',
@@ -469,7 +553,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Stage explicit workspace-relative paths or all non-sensitive workspace changes. Requires local owner approval.',
       inputSchema: gitStageInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Stage Git paths', false),
+      annotations: {
+        title: 'Stage Git paths',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -488,7 +578,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Unstage selected workspace-relative paths without discarding working-tree changes. Requires local owner approval.',
       inputSchema: gitUnstageInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Unstage Git paths', false),
+      annotations: {
+        title: 'Unstage Git paths',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -507,7 +603,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Create a commit on the current branch with the supplied message. Requires local owner approval.',
       inputSchema: gitCommitInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Create Git commit'),
+      annotations: {
+        title: 'Create Git commit',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -526,7 +628,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Create a local branch from HEAD or an explicit startPoint, optionally switching to it. Requires local owner approval.',
       inputSchema: gitBranchCreateInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Create Git branch', false),
+      annotations: {
+        title: 'Create Git branch',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -545,7 +653,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Switch to an existing local branch. Blocked while another Git operation is in progress. Requires local owner approval.',
       inputSchema: gitBranchSwitchInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Switch Git branch', false),
+      annotations: {
+        title: 'Switch Git branch',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -564,7 +678,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Delete a local branch (safe -d by default; explicit force=true uses -D). Requires local owner approval.',
       inputSchema: gitBranchDeleteInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Delete Git branch'),
+      annotations: {
+        title: 'Delete Git branch',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -583,7 +703,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Fetch updates from a configured remote without modifying the working tree. Requires local owner approval.',
       inputSchema: gitFetchInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Fetch from Git remote', false, true),
+      annotations: {
+        title: 'Fetch from Git remote',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     async (input) => {
       try {
@@ -602,7 +728,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Fetch and integrate remote changes using an explicit strategy (ff-only, merge, or rebase). Requires local owner approval.',
       inputSchema: gitPullInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Pull from Git remote', true, true),
+      annotations: {
+        title: 'Pull from Git remote',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     async (input) => {
       try {
@@ -621,7 +753,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Push a local branch without force flags. Every push requires explicit local owner approval; the destination URL and branch are shown before the push is performed.',
       inputSchema: gitPushInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Push to Git remote', true, true),
+      annotations: {
+        title: 'Push to Git remote',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     async (input) => {
       try {
@@ -640,7 +778,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Merge a selected branch or revision into the current branch. Requires local owner approval.',
       inputSchema: gitMergeInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Merge Git branch'),
+      annotations: {
+        title: 'Merge Git branch',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -659,7 +803,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Abort the in-progress merge and restore the pre-merge branch state. Requires local owner approval.',
       inputSchema: undefined,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Abort Git merge'),
+      annotations: {
+        title: 'Abort Git merge',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async () => {
       try {
@@ -678,7 +828,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Rebase the current branch onto a selected base revision. Requires local owner approval.',
       inputSchema: gitRebaseInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Rebase Git branch'),
+      annotations: {
+        title: 'Rebase Git branch',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -697,7 +853,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Continue a paused rebase after all conflicts are resolved. Requires local owner approval.',
       inputSchema: undefined,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Continue Git rebase'),
+      annotations: {
+        title: 'Continue Git rebase',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async () => {
       try {
@@ -716,7 +878,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Abort an in-progress rebase and restore the original branch state. Requires local owner approval.',
       inputSchema: undefined,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Abort Git rebase'),
+      annotations: {
+        title: 'Abort Git rebase',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async () => {
       try {
@@ -735,7 +903,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Apply a selected commit onto the current branch. Requires local owner approval.',
       inputSchema: gitCherryPickInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Cherry-pick Git commit'),
+      annotations: {
+        title: 'Cherry-pick Git commit',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -754,7 +928,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Abort an in-progress cherry-pick. Requires local owner approval.',
       inputSchema: undefined,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Abort Git cherry-pick'),
+      annotations: {
+        title: 'Abort Git cherry-pick',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async () => {
       try {
@@ -773,7 +953,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Save selected or all working-tree changes to a new stash entry. Requires local owner approval.',
       inputSchema: gitStashCreateInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Create Git stash', false),
+      annotations: {
+        title: 'Create Git stash',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -792,7 +978,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Apply a selected stash entry without removing it. Requires local owner approval.',
       inputSchema: gitStashRefInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Apply Git stash'),
+      annotations: {
+        title: 'Apply Git stash',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -811,7 +1003,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Apply and remove a selected stash entry. Requires local owner approval.',
       inputSchema: gitStashRefInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Pop Git stash'),
+      annotations: {
+        title: 'Pop Git stash',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -830,7 +1028,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Delete a selected stash entry permanently. Requires local owner approval.',
       inputSchema: gitStashRefInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Drop Git stash'),
+      annotations: {
+        title: 'Drop Git stash',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -849,7 +1053,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Resolve a conflicted file using ours, theirs, or explicitly supplied content, then stage it. Requires local owner approval.',
       inputSchema: gitConflictResolveInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Resolve Git conflict'),
+      annotations: {
+        title: 'Resolve Git conflict',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -868,7 +1078,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Verify conflict markers are removed from a file and stage it. Requires local owner approval.',
       inputSchema: gitConflictMarkResolvedInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Mark Git conflict resolved', false),
+      annotations: {
+        title: 'Mark Git conflict resolved',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -887,7 +1103,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Complete an in-progress merge after all conflicts are resolved. Requires local owner approval.',
       inputSchema: gitMergeContinueInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Complete Git merge'),
+      annotations: {
+        title: 'Complete Git merge',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -906,7 +1128,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Restore selected paths from index, HEAD, or an explicit revision. Requires local owner approval.',
       inputSchema: gitRestoreFileInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Restore Git files'),
+      annotations: {
+        title: 'Restore Git files',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -925,7 +1153,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Create a commit (or staged changes with noCommit=true) that reverses a selected commit. Requires local owner approval.',
       inputSchema: gitRevertCommitInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Revert Git commit'),
+      annotations: {
+        title: 'Revert Git commit',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -944,7 +1178,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Move HEAD using an explicit mode (soft, mixed, or hard) and target revision. Requires local owner approval.',
       inputSchema: gitResetInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Reset Git branch'),
+      annotations: {
+        title: 'Reset Git branch',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -963,7 +1203,13 @@ export function registerGitMutationTools(server: McpServer, ctx: GitEngineContex
       description: 'Permanently delete only the exact untracked paths returned by git_clean_preview matching previewHash. Requires fresh local owner approval.',
       inputSchema: gitCleanInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Clean previewed untracked files'),
+      annotations: {
+        title: 'Clean previewed untracked files',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
