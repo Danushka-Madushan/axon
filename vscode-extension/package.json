@@ -2,7 +2,7 @@
   "name": "axon-vscode",
   "displayName": "Axon MCP",
   "description": "Run axon in VS Code with an integrated control center, editor tools and managed remote tunnels.",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "publisher": "DanushkaMadushan",
   "repository": {
     "type": "git",
