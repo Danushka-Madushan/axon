@@ -450,7 +450,7 @@ export function registerProjectRunnerTools(server: McpServer, context: CommandCo
       annotations: {
         title: 'Run project build',
         readOnlyHint: false,
-        destructiveHint: false,
+        destructiveHint: true,
         idempotentHint: false,
         openWorldHint: true,
       },
@@ -475,7 +475,7 @@ export function registerProjectRunnerTools(server: McpServer, context: CommandCo
       annotations: {
         title: 'Run project tests',
         readOnlyHint: false,
-        destructiveHint: false,
+        destructiveHint: true,
         idempotentHint: false,
         openWorldHint: true,
       },
@@ -500,7 +500,7 @@ export function registerProjectRunnerTools(server: McpServer, context: CommandCo
       annotations: {
         title: 'Run a single test file',
         readOnlyHint: false,
-        destructiveHint: false,
+        destructiveHint: true,
         idempotentHint: false,
         openWorldHint: true,
       },
@@ -525,7 +525,7 @@ export function registerProjectRunnerTools(server: McpServer, context: CommandCo
       annotations: {
         title: 'Run project linter',
         readOnlyHint: false,
-        destructiveHint: false,
+        destructiveHint: true,
         idempotentHint: false,
         openWorldHint: true,
       },
@@ -550,7 +550,7 @@ export function registerProjectRunnerTools(server: McpServer, context: CommandCo
       annotations: {
         title: 'Check project formatting',
         readOnlyHint: false,
-        destructiveHint: false,
+        destructiveHint: true,
         idempotentHint: false,
         openWorldHint: true,
       },
@@ -600,7 +600,7 @@ export function registerProjectRunnerTools(server: McpServer, context: CommandCo
       annotations: {
         title: 'Run project type checker',
         readOnlyHint: false,
-        destructiveHint: false,
+        destructiveHint: true,
         idempotentHint: false,
         openWorldHint: true,
       },
@@ -625,7 +625,7 @@ export function registerProjectRunnerTools(server: McpServer, context: CommandCo
       annotations: {
         title: 'Run project test coverage',
         readOnlyHint: false,
-        destructiveHint: false,
+        destructiveHint: true,
         idempotentHint: false,
         openWorldHint: true,
       },
@@ -650,7 +650,7 @@ export function registerProjectRunnerTools(server: McpServer, context: CommandCo
       annotations: {
         title: 'Run build and return structured report',
         readOnlyHint: false,
-        destructiveHint: false,
+        destructiveHint: true,
         idempotentHint: false,
         openWorldHint: true,
       },
@@ -675,7 +675,7 @@ export function registerProjectRunnerTools(server: McpServer, context: CommandCo
       annotations: {
         title: 'Verify workspace changes',
         readOnlyHint: false,
-        destructiveHint: false,
+        destructiveHint: true,
         idempotentHint: false,
         openWorldHint: true,
       },
