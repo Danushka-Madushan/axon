@@ -81,13 +81,7 @@ function formatAction(res: { summary: string; output: string; truncated: boolean
 }
 
 export function registerAdvancedReadTools(server: McpServer, workspace: Workspace): void {
-  const ro = (title: string) => ({
-    title,
-    readOnlyHint: true,
-    destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: false,
-  });
+
 
   server.registerTool(
     'git_tag_list',
@@ -96,7 +90,13 @@ export function registerAdvancedReadTools(server: McpServer, workspace: Workspac
       description: 'List local Git tags sorted by creator date, optionally filtered by a glob pattern.',
       inputSchema: gitTagListInputSchema,
       outputSchema: gitTagListOutputSchema,
-      annotations: ro('List Git tags'),
+      annotations: {
+        title: 'List Git tags',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -116,7 +116,13 @@ export function registerAdvancedReadTools(server: McpServer, workspace: Workspac
       description: 'List linked Git worktrees and their branch/commit state.',
       inputSchema: undefined,
       outputSchema: gitWorktreeListOutputSchema,
-      annotations: ro('List Git worktrees'),
+      annotations: {
+        title: 'List Git worktrees',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async () => {
       try {
@@ -136,7 +142,13 @@ export function registerAdvancedReadTools(server: McpServer, workspace: Workspac
       description: 'Inspect configured Git submodules and their pinned revisions.',
       inputSchema: undefined,
       outputSchema: gitSubmoduleStatusOutputSchema,
-      annotations: ro('Inspect Git submodule status'),
+      annotations: {
+        title: 'Inspect Git submodule status',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async () => {
       try {
@@ -156,7 +168,13 @@ export function registerAdvancedReadTools(server: McpServer, workspace: Workspac
       description: 'Run git fsck connectivity checks and report bounded findings.',
       inputSchema: undefined,
       outputSchema: gitRepoCheckOutputSchema,
-      annotations: ro('Check Git repository integrity'),
+      annotations: {
+        title: 'Check Git repository integrity',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async () => {
       try {
@@ -175,7 +193,13 @@ export function registerAdvancedReadTools(server: McpServer, workspace: Workspac
       description: 'Summarize current branch, working tree cleanliness, redacted remotes, tags, active operations, and recent commits.',
       inputSchema: undefined,
       outputSchema: gitRepoSummaryOutputSchema,
-      annotations: ro('Summarize Git repository state'),
+      annotations: {
+        title: 'Summarize Git repository state',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async () => {
       try {
@@ -197,7 +221,13 @@ export function registerAdvancedReadTools(server: McpServer, workspace: Workspac
       description: 'Prepare a local change summary, commit range, and suggested title/body against a base branch. Does NOT create a hosted pull request.',
       inputSchema: workspacePreparePrInputSchema,
       outputSchema: workspacePreparePrOutputSchema,
-      annotations: ro('Prepare local PR summary'),
+      annotations: {
+        title: 'Prepare local PR summary',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -216,7 +246,13 @@ export function registerAdvancedReadTools(server: McpServer, workspace: Workspac
       description: 'List recoverable Axon checkpoints saved in the repository stash. Each checkpoint is identified by its stable commit hash.',
       inputSchema: undefined,
       outputSchema: workspaceCheckpointListOutputSchema,
-      annotations: ro('List workspace checkpoints'),
+      annotations: {
+        title: 'List workspace checkpoints',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async () => {
       try {
@@ -236,7 +272,13 @@ export function registerAdvancedReadTools(server: McpServer, workspace: Workspac
       description: 'Show a bounded diff comparing the current workspace with a selected checkpoint. Supply the stable commit hash returned by the checkpoint list.',
       inputSchema: workspaceCheckpointRefInputSchema,
       outputSchema: workspaceCheckpointCompareOutputSchema,
-      annotations: ro('Compare workspace against checkpoint'),
+      annotations: {
+        title: 'Compare workspace against checkpoint',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -255,7 +297,13 @@ export function registerAdvancedReadTools(server: McpServer, workspace: Workspac
       description: 'Check working tree cleanliness, active Git ops, package.json version, CHANGELOG presence, and tag conflicts. Does NOT publish or deploy.',
       inputSchema: undefined,
       outputSchema: workspaceReleaseCheckOutputSchema,
-      annotations: ro('Check local release readiness'),
+      annotations: {
+        title: 'Check local release readiness',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async () => {
       try {
@@ -270,13 +318,7 @@ export function registerAdvancedReadTools(server: McpServer, workspace: Workspac
 }
 
 export function registerAdvancedMutationTools(server: McpServer, ctx: GitEngineContext): void {
-  const mut = (title: string, destructive = true, openWorld = false) => ({
-    title,
-    readOnlyHint: false,
-    destructiveHint: destructive,
-    idempotentHint: false,
-    openWorldHint: openWorld,
-  });
+
 
   server.registerTool(
     'git_tag_create',
@@ -285,7 +327,13 @@ export function registerAdvancedMutationTools(server: McpServer, ctx: GitEngineC
       description: 'Create a lightweight or annotated tag at a validated revision. Requires local owner approval.',
       inputSchema: gitTagCreateInputSchema,
       outputSchema: gitAdvancedActionOutputSchema,
-      annotations: mut('Create Git tag', false),
+      annotations: {
+        title: 'Create Git tag',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -304,7 +352,13 @@ export function registerAdvancedMutationTools(server: McpServer, ctx: GitEngineC
       description: 'Delete a local Git tag. Requires local owner approval.',
       inputSchema: gitTagDeleteInputSchema,
       outputSchema: gitAdvancedActionOutputSchema,
-      annotations: mut('Delete local Git tag'),
+      annotations: {
+        title: 'Delete local Git tag',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -323,7 +377,13 @@ export function registerAdvancedMutationTools(server: McpServer, ctx: GitEngineC
       description: 'Push an explicit local tag to a configured remote. Requires local owner approval.',
       inputSchema: gitTagPushInputSchema,
       outputSchema: gitAdvancedActionOutputSchema,
-      annotations: mut('Push Git tag', true, true),
+      annotations: {
+        title: 'Push Git tag',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     async (input) => {
       try {
@@ -342,7 +402,13 @@ export function registerAdvancedMutationTools(server: McpServer, ctx: GitEngineC
       description: 'Create a linked Git worktree at a workspace-relative path for a revision or new branch. Requires local owner approval.',
       inputSchema: gitWorktreeCreateInputSchema,
       outputSchema: gitAdvancedActionOutputSchema,
-      annotations: mut('Create Git worktree', false),
+      annotations: {
+        title: 'Create Git worktree',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -361,7 +427,13 @@ export function registerAdvancedMutationTools(server: McpServer, ctx: GitEngineC
       description: 'Remove a linked Git worktree (safe by default; force=true discards dirty changes). Requires local owner approval.',
       inputSchema: gitWorktreeRemoveInputSchema,
       outputSchema: gitAdvancedActionOutputSchema,
-      annotations: mut('Remove Git worktree'),
+      annotations: {
+        title: 'Remove Git worktree',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -380,7 +452,13 @@ export function registerAdvancedMutationTools(server: McpServer, ctx: GitEngineC
       description: 'Update explicitly selected submodules. Requires local owner approval.',
       inputSchema: gitSubmoduleUpdateInputSchema,
       outputSchema: gitAdvancedActionOutputSchema,
-      annotations: mut('Update Git submodules', true, true),
+      annotations: {
+        title: 'Update Git submodules',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     async (input) => {
       try {
@@ -399,7 +477,13 @@ export function registerAdvancedMutationTools(server: McpServer, ctx: GitEngineC
       description: 'Start a bisect session with validated good/bad revisions. Requires local owner approval.',
       inputSchema: gitBisectStartInputSchema,
       outputSchema: gitAdvancedActionOutputSchema,
-      annotations: mut('Start Git bisect', false),
+      annotations: {
+        title: 'Start Git bisect',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -418,7 +502,13 @@ export function registerAdvancedMutationTools(server: McpServer, ctx: GitEngineC
       description: 'Mark the current bisect commit good, bad, or skip and advance. Requires local owner approval.',
       inputSchema: gitBisectStepInputSchema,
       outputSchema: gitAdvancedActionOutputSchema,
-      annotations: mut('Step Git bisect', false),
+      annotations: {
+        title: 'Step Git bisect',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -437,7 +527,13 @@ export function registerAdvancedMutationTools(server: McpServer, ctx: GitEngineC
       description: 'End the active bisect session and restore original HEAD. Requires local owner approval.',
       inputSchema: undefined,
       outputSchema: gitAdvancedActionOutputSchema,
-      annotations: mut('Finish Git bisect', false),
+      annotations: {
+        title: 'Finish Git bisect',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async () => {
       try {
@@ -456,7 +552,13 @@ export function registerAdvancedMutationTools(server: McpServer, ctx: GitEngineC
       description: 'Create a validated branch from HEAD or startPoint and switch to it. Requires local owner approval.',
       inputSchema: workspaceCreateFeatureBranchInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Create and switch to feature branch', false),
+      annotations: {
+        title: 'Create and switch to feature branch',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -475,7 +577,13 @@ export function registerAdvancedMutationTools(server: McpServer, ctx: GitEngineC
       description: 'Fetch from remote and integrate changes using an explicit strategy (ff-only, merge, rebase). Requires local owner approval.',
       inputSchema: workspaceSyncBranchInputSchema,
       outputSchema: gitActionOutputSchema,
-      annotations: mut('Sync current branch with remote', true, true),
+      annotations: {
+        title: 'Sync current branch with remote',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     async (input) => {
       try {
@@ -494,7 +602,13 @@ export function registerAdvancedMutationTools(server: McpServer, ctx: GitEngineC
       description: 'Save repository-root state as a recoverable named Axon checkpoint in the stash. Requires the Axon workspace to be the repository root and local owner approval.',
       inputSchema: workspaceCheckpointCreateInputSchema,
       outputSchema: gitAdvancedActionOutputSchema,
-      annotations: mut('Create workspace checkpoint', false),
+      annotations: {
+        title: 'Create workspace checkpoint',
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
@@ -513,7 +627,13 @@ export function registerAdvancedMutationTools(server: McpServer, ctx: GitEngineC
       description: 'Apply a selected Axon checkpoint by its stable commit hash onto the repository-root working tree (keeps the checkpoint). Requires the Axon workspace to be the repository root and fresh local owner approval.',
       inputSchema: workspaceCheckpointRefInputSchema,
       outputSchema: gitAdvancedActionOutputSchema,
-      annotations: mut('Restore workspace checkpoint'),
+      annotations: {
+        title: 'Restore workspace checkpoint',
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     async (input) => {
       try {
